@@ -16,22 +16,22 @@
 | `version` | 必須 | 文字列 | 仕様の版。仕様を変えたら版も変える |
 | `coordinate_system` | 必須 | 文字列＋軸の定義 | 原点・軸方向・単位。寸法と位置はすべてこの座標系で表す |
 | `objects` | 必須 | 一覧 | オブジェクトごとに id、役割（体／髪／衣装／小物／背景等）、親 id |
-| `dimensions` | 必須 | m ±許容差 の一覧 | 主要寸法（身長、頭高、肩幅等）。各項目に id を付ける |
+| `dimensions` | 必須 | m ±許容差 の一覧 | 主要寸法（身長、頭高、肩幅等）。各項目に id、測定対象と基準点（例: 身長は足裏から頭頂までで髪と装飾を含めない）を付ける |
 | `proportions` | 任意 | 比率 ±許容差 の一覧 | 頭身などの比率。未指定なら比率検査は未検証 |
 | `mesh.modifiers` | 任意 | 手順の一覧 | モディファイアの宣言（種類、対象オブジェクト、パラメータ）。左右対称化は対象部位と非対称を保つ部位を分けて書く |
-| `mesh.health` | 任意 | 基準の一覧 | 非多様体の許否、法線の向き、UV 範囲などの健全性基準。未指定の基準に対応する検査は未検証 |
-| `materials` | 任意 | 一覧 | マテリアルごとに id、色、トゥーン陰影の段数、輪郭線の有無 |
-| `shape_keys` | 任意 | 一覧 | シェイプキーごとに id、対象オブジェクト、値の範囲、同時使用時の破綻条件への参照 |
-| `rig.bones` | 任意 | 一覧 | 骨格（骨の id と親子）。リグを持たない仕様では省略可 |
-| `rig.ranges` | rig 指定時は必須 | 度の一覧 | 関節ごとの可動範囲（下限〜上限）と基準ポーズ |
-| `silhouette` | 任意 | 一覧 | 視点ごとに、参照画像または輪郭の約束と許容差。未指定の視点の照合は未検証 |
-| `cameras` | 必須 | 一覧 | プレビューと検査描画のカメラ（位置、向き、画角） |
+| `mesh.health` | 任意 | 基準のオブジェクト | 非多様体の許否、法線の向き、UV 範囲、UV 重なりの許否などの健全性基準。未指定の基準に対応する検査は未検証 |
+| `materials` | 任意 | 一覧 | マテリアルごとに id、適用先オブジェクト、色、トゥーン陰影の段数、輪郭線の有無 |
+| `shape_keys` | 任意 | 一覧 | シェイプキーごとに id、対象オブジェクト、値の範囲、同時使用時の破綻条件への参照（`breakage` の項目 id） |
+| `rig.bones` | 任意 | 一覧 | 骨格（骨の id、親 id、関節 id）。リグを持たない仕様では省略可。`rig.ranges` の関節はここで定義した関節 id を参照する |
+| `rig.ranges` | rig 指定時は必須 | 度の一覧 | 関節 id ごとの可動範囲（下限〜上限）。基準ポーズは `rig.rest_pose` に宣言する |
+| `silhouette` | 任意 | 一覧 | 視点ごとに、使用するカメラ id、参照画像または輪郭の約束と許容差。未指定の視点の照合は未検証 |
+| `cameras` | 必須 | 一覧 | プレビューと検査描画のカメラ。id、位置、注視点、画角を持つ |
 | `lights` | 任意 | 一覧 | 光源（種類、位置、強さ）。未指定なら既定の検査用光源を使う旨を検査結果に明記 |
-| `breakage` | 任意 | 上限の一覧 | 食い込み深さ、伸び率などの破綻条件の上限。未指定の条件に対応する検査は未検証 |
+| `breakage` | 任意 | 上限のオブジェクト | 食い込み深さ、伸び率などの破綻条件の上限。各条件に id を付け、シェイプキー等から参照できる。未指定の条件に対応する検査は未検証 |
 | `assets` | 素材を使う場合は必須 | 一覧 | 素材ごとに id、出所、利用範囲（権利宣言） |
 | `effects.reads` | 必須 | 一覧 | 読み取り対象（仕様、素材等） |
 | `effects.writes` | 必須 | 一覧 | 書き出し先（指定フォルダ）と形式（glTF／VRM／画像等） |
-| `effects.network` | 必須 | 列挙 | 通信の有無。既定は `none` |
+| `effects.network` | 必須 | 列挙 | 通信の有無。省略は仕様チェッカが弾く（既定値で補わない）。通常は `none` を明記する |
 | `effects.publish` | 必須 | 真偽 | 販売・公開への書き出し。真の場合は人間の承認境界が必須（ADR 0001 決定 8） |
 
 規則:
@@ -41,8 +41,12 @@
 - 任意項目が無い場合、それに依存する検査は「未検証」と表示し、
   合格として扱いません（ADR 0001 決定 4）。例: `silhouette` が無ければ
   シルエット照合は未検証、`breakage` に無い条件はその条件の検査が未検証です。
-- 宣言された項目に対応する検査は、その成果物の必須検査です。総合判定の
-  規則は ADR 0001 決定 4 に定めます。
+- 宣言された項目に対応する検査は、その成果物の必須検査です。宣言済みだが
+  検査器が未実装の項目は未検証として必須集合に含めます。段の完了判定の
+  必須集合（完了用サンプルに対するもの）との区別と総合判定の規則は
+  ADR 0001 決定 4 に定めます。
+- 項目表の各項目は §4 の JSON の同名パスに対応します。`coordinate_system`
+  の単位は JSON では `coordinate_system.unit` に置きます。
 - 権利が未宣言の素材（`assets` の利用範囲が無い）を含む仕様は、
   `effects.publish` が真の場合に仕様チェッカが弾きます。
 
@@ -73,30 +77,37 @@ character sample_character {
   objects:
     body (役割: 体, 親: なし)
     hair (役割: 髪, 親: body)
+    hair_side_ponytail (役割: 髪の部位, 親: hair)
     outfit (役割: 衣装, 親: body)
   dimensions:
-    height: 1.50m ±0.01m
-    head_height: 0.31m ±0.01m
+    height: 1.50m ±0.01m（足裏から頭頂まで、髪と装飾を含めない）
+    head_height: 0.31m ±0.01m（顎下から頭頂まで、髪を含めない）
   proportions:
     head_units: 4.8 ±0.1
   mesh:
-    modifiers: 左右対称化（対象: body, outfit。非対称を保つ: hair のサイドポニーテール）
-    health: 非多様体なし、法線は外向き、UVは0〜1の範囲内
+    modifiers: 左右対称化（対象: body, outfit。非対称を保つ: hair_side_ponytail）
+    health: 非多様体なし、法線は外向き、UVは0〜1の範囲内、UV重なりなし
   materials:
-    skin: トゥーン陰影2段、輪郭線あり
-    hair_mat: トゥーン陰影2段、輪郭線あり
+    skin (適用先: body, 色: #f2d5c4, トゥーン陰影2段、輪郭線あり)
+    hair_mat (適用先: hair, hair_side_ponytail, 色: #7fd8c0, トゥーン陰影2段、輪郭線あり)
   shape_keys:
-    blink (対象: body, 範囲: 0〜1)
-    mouth_open (対象: body, 範囲: 0〜1)
+    blink (対象: body, 範囲: 0〜1, 同時使用時の破綻条件: breakage.face)
+    mouth_open (対象: body, 範囲: 0〜1, 同時使用時の破綻条件: breakage.face)
   rig:
-    bones: hips > spine > chest > neck > head、左右の腕と脚
-    ranges: 首の回転 -30度〜+30度、肘の屈曲 0度〜140度
+    bones: hips > spine > chest > neck(関節: neck) > head、
+      chest > upper_arm_l > forearm_l(関節: elbow_l) > hand_l、右腕も同様、
+      hips > thigh_l > shin_l > foot_l、右脚も同様
+    rest_pose: 直立、両腕は下ろした姿勢
+    ranges: neck の回転 -30度〜+30度、elbow_l / elbow_r の屈曲 0度〜140度
+  cameras:
+    cam_front (位置: 正面 3m、注視点: 体の中心、画角: 40度)
+    cam_diagonal (位置: 斜め前 3m、注視点: 体の中心、画角: 40度)
+    cam_left (位置: 左側面 3m、注視点: 体の中心、画角: 40度)
   silhouette:
-    正面: 参照画像 front.png と輪郭のずれ 0.01m 以内
-    左側面: 参照画像 left.png と輪郭のずれ 0.01m 以内
-  cameras: 正面、斜め、横（プレビューと検査描画に共通）
+    正面 (カメラ: cam_front): 参照画像 front.png と輪郭のずれ 0.01m 以内
+    左側面 (カメラ: cam_left): 参照画像 left.png と輪郭のずれ 0.01m 以内
   breakage:
-    食い込み深さ 0.005m 以内、伸び率 1.5 以内
+    face: 食い込み深さ 0.005m 以内、伸び率 1.5 以内
   assets:
     front.png（出所: 自作設定画、利用範囲: 制作と販売可）
     left.png（出所: 自作設定画、利用範囲: 制作と販売可）
@@ -111,26 +122,32 @@ character sample_character {
 ## 4. 機械可読な仕様一覧（JSON）の項目案
 
 仕様チェッカ（段1）は、仕様を次の形の JSON で出す想定です。
-人間がレビューする一覧と、検査器が照合する宣言は、同じ JSON を正とします。
+この JSON は DSL 仕様から生成する照合用の一覧であり、正本ではありません
+（ADR 0001 決定 1）。生成物には仕様の版とハッシュを含め、仕様と一致しない
+JSON は検査に使わず再生成します。人間がレビューする一覧と検査器が照合する
+宣言は、同じ版の仕様から生成した同じ JSON を参照します。
 以下は §3 と同一仕様です。
 
 ```json
 {
   "name": "sample_character",
   "version": "0.1.0",
-  "units": { "length": "m", "angle": "deg" },
   "coordinate_system": {
     "origin": "sole_center",
-    "axes": { "x": "right", "y": "up", "z": "front" }
+    "axes": { "x": "right", "y": "up", "z": "front" },
+    "unit": "m"
   },
   "objects": [
     { "id": "body", "role": "body", "parent": null },
     { "id": "hair", "role": "hair", "parent": "body" },
+    { "id": "hair_side_ponytail", "role": "hair_part", "parent": "hair" },
     { "id": "outfit", "role": "outfit", "parent": "body" }
   ],
   "dimensions": [
-    { "id": "height", "nominal_m": 1.50, "tol_plus_m": 0.01, "tol_minus_m": 0.01 },
-    { "id": "head_height", "nominal_m": 0.31, "tol_plus_m": 0.01, "tol_minus_m": 0.01 }
+    { "id": "height", "nominal_m": 1.50, "tol_plus_m": 0.01, "tol_minus_m": 0.01,
+      "measure": "sole_to_head_top_excluding_hair" },
+    { "id": "head_height", "nominal_m": 0.31, "tol_plus_m": 0.01, "tol_minus_m": 0.01,
+      "measure": "chin_to_head_top_excluding_hair" }
   ],
   "proportions": [
     { "id": "head_units", "nominal": 4.8, "tol_plus": 0.1, "tol_minus": 0.1 }
@@ -138,32 +155,67 @@ character sample_character {
   "mesh": {
     "modifiers": [
       { "kind": "mirror", "targets": ["body", "outfit"],
-        "keep_asymmetric": ["hair"] }
+        "keep_asymmetric": ["hair_side_ponytail"] }
     ],
     "health": { "non_manifold": "none", "normals": "outward",
-                "uv_range": [0, 1] }
+                "uv_range": [0, 1], "uv_overlap": "none" }
   },
   "materials": [
-    { "id": "skin", "toon_steps": 2, "outline": true },
-    { "id": "hair_mat", "toon_steps": 2, "outline": true }
+    { "id": "skin", "applies_to": ["body"], "color": "#f2d5c4",
+      "toon_steps": 2, "outline": true },
+    { "id": "hair_mat", "applies_to": ["hair", "hair_side_ponytail"],
+      "color": "#7fd8c0", "toon_steps": 2, "outline": true }
   ],
   "shape_keys": [
-    { "id": "blink", "target": "body", "range": [0, 1] },
-    { "id": "mouth_open", "target": "body", "range": [0, 1] }
+    { "id": "blink", "target": "body", "range": [0, 1],
+      "breakage_ref": "face" },
+    { "id": "mouth_open", "target": "body", "range": [0, 1],
+      "breakage_ref": "face" }
   ],
   "rig": {
-    "bones": ["hips", "spine", "chest", "neck", "head"],
+    "bones": [
+      { "id": "hips", "parent": null },
+      { "id": "spine", "parent": "hips" },
+      { "id": "chest", "parent": "spine" },
+      { "id": "neck", "parent": "chest", "joint": "neck" },
+      { "id": "head", "parent": "neck" },
+      { "id": "upper_arm_l", "parent": "chest" },
+      { "id": "forearm_l", "parent": "upper_arm_l", "joint": "elbow_l" },
+      { "id": "hand_l", "parent": "forearm_l" },
+      { "id": "upper_arm_r", "parent": "chest" },
+      { "id": "forearm_r", "parent": "upper_arm_r", "joint": "elbow_r" },
+      { "id": "hand_r", "parent": "forearm_r" },
+      { "id": "thigh_l", "parent": "hips" },
+      { "id": "shin_l", "parent": "thigh_l" },
+      { "id": "foot_l", "parent": "shin_l" },
+      { "id": "thigh_r", "parent": "hips" },
+      { "id": "shin_r", "parent": "thigh_r" },
+      { "id": "foot_r", "parent": "shin_r" }
+    ],
+    "rest_pose": "standing_arms_down",
     "ranges": [
       { "joint": "neck", "axis": "yaw", "min_deg": -30, "max_deg": 30 },
-      { "joint": "elbow", "axis": "flex", "min_deg": 0, "max_deg": 140 }
+      { "joint": "elbow_l", "axis": "flex", "min_deg": 0, "max_deg": 140 },
+      { "joint": "elbow_r", "axis": "flex", "min_deg": 0, "max_deg": 140 }
     ]
   },
-  "silhouette": [
-    { "view": "front", "reference": "front.png", "tol_m": 0.01 },
-    { "view": "left", "reference": "left.png", "tol_m": 0.01 }
+  "cameras": [
+    { "id": "cam_front", "position_m": [0, 0.8, 3], "look_at": [0, 0.8, 0],
+      "fov_deg": 40 },
+    { "id": "cam_diagonal", "position_m": [2.1, 0.8, 2.1],
+      "look_at": [0, 0.8, 0], "fov_deg": 40 },
+    { "id": "cam_left", "position_m": [-3, 0.8, 0], "look_at": [0, 0.8, 0],
+      "fov_deg": 40 }
   ],
-  "cameras": ["front", "diagonal", "side"],
-  "breakage": { "penetration_max_m": 0.005, "stretch_max": 1.5 },
+  "silhouette": [
+    { "view": "front", "camera": "cam_front", "reference": "front.png",
+      "tol_m": 0.01 },
+    { "view": "left", "camera": "cam_left", "reference": "left.png",
+      "tol_m": 0.01 }
+  ],
+  "breakage": {
+    "face": { "penetration_max_m": 0.005, "stretch_max": 1.5 }
+  },
   "assets": [
     { "id": "front.png", "source": "own_reference_sheet",
       "license": "production_and_sale" },
@@ -184,6 +236,8 @@ character sample_character {
 
 検査結果（段1以降）も JSON で出し、項目ごとに
 `pass`（合格）／`fail`（不合格）／`unverified`（未検証）と、
-測定値・宣言値・判定理由を含める想定です。総合判定も同じ3状態で出します
+測定値・宣言値・判定理由を含める想定です。総合判定も同じ3状態で出し、
+人間の画像レビュー状態（`unreviewed`／`pass`／`fail`）を別項目で持ちます。
+最終適合は機械検査の総合が `pass` で画像レビューも `pass` の場合に限ります
 （規則は ADR 0001 決定 4）。書き出しで失われる項目（決定 6）は、
 検査結果とは別に一覧で出す想定です。項目の詳細は段1で固定します。
