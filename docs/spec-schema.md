@@ -14,16 +14,17 @@
 |---|---|---|---|
 | `name` | 必須 | 文字列 | キャラクター／シーン名 |
 | `version` | 必須 | 文字列 | 仕様の版。仕様を変えたら版も変える |
-| `coordinate_system` | 必須 | 文字列＋軸の定義 | 原点・軸方向・単位。寸法と位置はすべてこの座標系で表す |
+| `coordinate_system` | 必須 | オブジェクト（`origin`、`axes`、`unit`） | 原点・軸方向・単位。寸法と位置はすべてこの座標系で表す |
 | `objects` | 必須 | 一覧 | オブジェクトごとに id、役割（体／髪／衣装／小物／背景等）、親 id |
 | `dimensions` | 必須 | m ±許容差 の一覧 | 主要寸法（身長、頭高、肩幅等）。各項目に id、測定対象と基準点（例: 身長は足裏から頭頂までで髪と装飾を含めない）を付ける |
-| `proportions` | 任意 | 比率 ±許容差 の一覧 | 頭身などの比率。未指定なら比率検査は未検証 |
+| `proportions` | 任意 | 比率 ±許容差 の一覧 | 頭身などの比率。各項目に分子・分母として参照する寸法 id を付ける。未指定なら比率検査は未検証 |
 | `mesh.modifiers` | 任意 | 手順の一覧 | モディファイアの宣言（種類、対象オブジェクト、パラメータ）。左右対称化は対象部位と非対称を保つ部位を分けて書く |
 | `mesh.health` | 任意 | 基準のオブジェクト | 非多様体の許否、法線の向き、UV 範囲、UV 重なりの許否などの健全性基準。未指定の基準に対応する検査は未検証 |
 | `materials` | 任意 | 一覧 | マテリアルごとに id、適用先オブジェクト、色、トゥーン陰影の段数、輪郭線の有無 |
 | `shape_keys` | 任意 | 一覧 | シェイプキーごとに id、対象オブジェクト、値の範囲、同時使用時の破綻条件への参照（`breakage` の項目 id） |
 | `rig.bones` | 任意 | 一覧 | 骨格（骨の id、親 id、関節 id）。リグを持たない仕様では省略可。`rig.ranges` の関節はここで定義した関節 id を参照する |
-| `rig.ranges` | rig 指定時は必須 | 度の一覧 | 関節 id ごとの可動範囲（下限〜上限）。基準ポーズは `rig.rest_pose` に宣言する |
+| `rig.ranges` | rig 指定時は必須 | 度の一覧 | 関節 id ごとの可動範囲（下限〜上限） |
+| `rig.rest_pose` | rig 指定時は必須 | 文字列 | 基準ポーズの宣言（例: 直立、両腕は下ろした姿勢） |
 | `silhouette` | 任意 | 一覧 | 視点ごとに、使用するカメラ id、参照画像または輪郭の約束と許容差。未指定の視点の照合は未検証 |
 | `cameras` | 必須 | 一覧 | プレビューと検査描画のカメラ。id、位置、注視点、画角を持つ |
 | `lights` | 任意 | 一覧 | 光源（種類、位置、強さ）。未指定なら既定の検査用光源を使う旨を検査結果に明記 |
@@ -83,7 +84,7 @@ character sample_character {
     height: 1.50m ±0.01m（足裏から頭頂まで、髪と装飾を含めない）
     head_height: 0.31m ±0.01m（顎下から頭頂まで、髪を含めない）
   proportions:
-    head_units: 4.8 ±0.1
+    head_units: 4.8 ±0.1（height ÷ head_height）
   mesh:
     modifiers: 左右対称化（対象: body, outfit。非対称を保つ: hair_side_ponytail）
     health: 非多様体なし、法線は外向き、UVは0〜1の範囲内、UV重なりなし
@@ -105,11 +106,13 @@ character sample_character {
     cam_left (位置: 左側面 3m、注視点: 体の中心、画角: 40度)
   silhouette:
     正面 (カメラ: cam_front): 参照画像 front.png と輪郭のずれ 0.01m 以内
+    斜め (カメラ: cam_diagonal): 参照画像 diagonal.png と輪郭のずれ 0.01m 以内
     左側面 (カメラ: cam_left): 参照画像 left.png と輪郭のずれ 0.01m 以内
   breakage:
     face: 食い込み深さ 0.005m 以内、伸び率 1.5 以内
   assets:
     front.png（出所: 自作設定画、利用範囲: 制作と販売可）
+    diagonal.png（出所: 自作設定画、利用範囲: 制作と販売可）
     left.png（出所: 自作設定画、利用範囲: 制作と販売可）
   effects:
     reads: [spec, assets]
@@ -132,6 +135,7 @@ JSON は検査に使わず再生成します。人間がレビューする一覧
 {
   "name": "sample_character",
   "version": "0.1.0",
+  "spec_hash": "sha256:<仕様のハッシュ>",
   "coordinate_system": {
     "origin": "sole_center",
     "axes": { "x": "right", "y": "up", "z": "front" },
@@ -145,12 +149,13 @@ JSON は検査に使わず再生成します。人間がレビューする一覧
   ],
   "dimensions": [
     { "id": "height", "nominal_m": 1.50, "tol_plus_m": 0.01, "tol_minus_m": 0.01,
-      "measure": "sole_to_head_top_excluding_hair" },
+      "measure": "sole_to_head_top_excluding_hair_and_accessories" },
     { "id": "head_height", "nominal_m": 0.31, "tol_plus_m": 0.01, "tol_minus_m": 0.01,
       "measure": "chin_to_head_top_excluding_hair" }
   ],
   "proportions": [
-    { "id": "head_units", "nominal": 4.8, "tol_plus": 0.1, "tol_minus": 0.1 }
+    { "id": "head_units", "nominal": 4.8, "tol_plus": 0.1, "tol_minus": 0.1,
+      "numerator": "height", "denominator": "head_height" }
   ],
   "mesh": {
     "modifiers": [
@@ -210,6 +215,8 @@ JSON は検査に使わず再生成します。人間がレビューする一覧
   "silhouette": [
     { "view": "front", "camera": "cam_front", "reference": "front.png",
       "tol_m": 0.01 },
+    { "view": "diagonal", "camera": "cam_diagonal",
+      "reference": "diagonal.png", "tol_m": 0.01 },
     { "view": "left", "camera": "cam_left", "reference": "left.png",
       "tol_m": 0.01 }
   ],
@@ -218,6 +225,8 @@ JSON は検査に使わず再生成します。人間がレビューする一覧
   },
   "assets": [
     { "id": "front.png", "source": "own_reference_sheet",
+      "license": "production_and_sale" },
+    { "id": "diagonal.png", "source": "own_reference_sheet",
       "license": "production_and_sale" },
     { "id": "left.png", "source": "own_reference_sheet",
       "license": "production_and_sale" }
