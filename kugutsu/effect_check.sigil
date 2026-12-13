@@ -9,7 +9,7 @@ use kugutsu.spec.finding;
 // - 制作プログラムが要求する効果（読み取り・書き出し・通信）の一覧を、仕様の効果宣言と照合し、未宣言の効果を理由付きで弾く。
 // - 読み取りは宣言した参照先のみ、書き出しは宣言したフォルダと形式のみ、通信は宣言が none なら 1 件でも弾く。
 // - 宣言が欠けているものは既定値で補わず弾く（通信の宣言が空、など）。
-// - 親ディレクトリへ抜ける `..` と空の対象は、宣言と一致しても弾く。
+// - 親ディレクトリへ抜ける `..`、絶対パス、空の対象、書き出しの空の形式は、宣言と一致しても弾く。
 // - これは静的な照合で、外部バックエンドの実行時の拒否（段 1c 以降）の代わりにはならない。
 
 pub struct WriteDecl {
@@ -100,6 +100,20 @@ fn has_dotdot(s: &String) -> Bool
   return false;
 }
 
+fn is_absolute(s: &String) -> Bool
+  intent "対象が絶対パス（先頭が / か \\、または X: のドライブ指定）か"
+  requires none
+  ensures none
+  effects none
+{
+  let b = s.as_bytes();
+  let first = b.get(0).unwrap_or(0);
+  if first == 47 || first == 92 {
+    return true;
+  }
+  return b.get(1).unwrap_or(0) == 58;
+}
+
 fn read_declared(d: &Declared, target: &String) -> Bool
   intent "読み取りの対象が宣言した参照先にあるか"
   requires none
@@ -158,6 +172,14 @@ fn check_one(d: &Declared, u: &Use, out: &mut List<Finding>)
   }
   if has_dotdot(&u.target) {
     out.push(finding(&"effects.path.escape", &u.target, &"対象に .. を含む（宣言した範囲の外へ抜ける可能性があるので弾く）"));
+    return;
+  }
+  if is_absolute(&u.target) {
+    out.push(finding(&"effects.path.absolute", &u.target, &"対象が絶対パス（宣言と一致しても、素材・指定フォルダの外を指せるので弾く）"));
+    return;
+  }
+  if u.kind == "write" && u.format.byte_len() == 0 {
+    out.push(finding(&"effects.format.empty", &u.target, &"書き出しの形式が空（フォルダと形式の組で宣言する）"));
     return;
   }
   if u.kind == "read" {

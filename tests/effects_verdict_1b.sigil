@@ -225,6 +225,28 @@ pub fn main() -> Int
     return 12;
   }
 
+  // 宣言と同じ文字列でも、絶対パスは弾く（読み取り・書き出しとも）。ドライブ指定も同じ
+  let mut abs = declared(&"none");
+  abs.reads.push("/tmp/material.glb");
+  abs.reads.push("C:/material.glb");
+  abs.writes.push(write_decl(&"/out/", &"glb"));
+  if code_for(&abs, use_read(&"/tmp/material.glb"), &"effects.path.absolute") != 0 {
+    return 15;
+  }
+  if code_for(&abs, use_read(&"C:/material.glb"), &"effects.path.absolute") != 0 {
+    return 16;
+  }
+  if code_for(&abs, use_write(&"/out/", &"glb"), &"effects.path.absolute") != 0 {
+    return 17;
+  }
+
+  // 書き出しの形式が空なら、宣言と一致しても弾く
+  let mut nofmt = declared(&"none");
+  nofmt.writes.push(write_decl(&"out/", &""));
+  if code_for(&nofmt, use_write(&"out/", &""), &"effects.format.empty") != 0 {
+    return 18;
+  }
+
   // 未宣言が複数あれば、その数だけ指摘が出る
   let mut many = List.new();
   many.push(use_read(&"a"));
