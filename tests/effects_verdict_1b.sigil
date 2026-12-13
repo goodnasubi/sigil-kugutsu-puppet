@@ -1,0 +1,310 @@
+module tests.effects_verdict_1b
+  targets server
+  trust none
+
+use kugutsu.effect_check.Declared;
+use kugutsu.effect_check.Use;
+use kugutsu.effect_check.check_uses;
+use kugutsu.effect_check.declared;
+use kugutsu.effect_check.use_network;
+use kugutsu.effect_check.use_other;
+use kugutsu.effect_check.use_read;
+use kugutsu.effect_check.use_write;
+use kugutsu.effect_check.write_decl;
+use kugutsu.spec.Finding;
+use kugutsu.verdict.Review;
+use kugutsu.verdict.State;
+use kugutsu.verdict.final_state;
+use kugutsu.verdict.item;
+use kugutsu.verdict.overall;
+
+// 戻り値 0 = 全検査が通った。0 以外は最初に失敗した検査の番号。
+
+fn decl(network: &String) -> Declared
+  intent "試験用の効果宣言（読み取りは素材 1 件、書き出しは out/ への glb、通信は引数）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut d = declared(&network);
+  d.reads.push("materials/shiji.glb");
+  d.writes.push(write_decl(&"out/", &"glb"));
+  return d;
+}
+
+fn has_code(found: &List<Finding>, code: &String) -> Bool
+  intent "指摘の一覧に code があるか"
+  requires none
+  ensures none
+  effects none
+{
+  let mut i = 0;
+  while i < found.len() {
+    match found.get(i) {
+      Some(f) => {
+        if f.code == code {
+          return true;
+        }
+      }
+      None => {
+        return false;
+      }
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn reasoned(found: &List<Finding>) -> Bool
+  intent "すべての指摘に理由と対象があるか"
+  requires none
+  ensures none
+  effects none
+{
+  let mut i = 0;
+  while i < found.len() {
+    match found.get(i) {
+      Some(f) => {
+        if f.reason.byte_len() == 0 || f.subject.byte_len() == 0 {
+          return false;
+        }
+      }
+      None => {
+        return false;
+      }
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn one(u: Use) -> List<Use>
+  intent "要求 1 件の一覧"
+  requires none
+  ensures none
+  effects none
+{
+  let mut l = List.new();
+  l.push(u);
+  return l;
+}
+
+fn code_for(d: &Declared, u: Use, code: &String) -> Int
+  intent "要求 1 件が code の指摘になり、理由が付いているかを 0 / 1 / 2 で返す（0 = 良い）"
+  requires none
+  ensures none
+  effects none
+{
+  let found = check_uses(&d, &one(u));
+  if !has_code(&found, &code) {
+    return 1;
+  }
+  if !reasoned(&found) {
+    return 2;
+  }
+  return 0;
+}
+
+fn enc(s: State) -> Int
+  intent "状態を 0 = 合格、1 = 不合格、2 = 未検証 にする"
+  requires none
+  ensures none
+  effects none
+{
+  return match s {
+    State.Pass => 0,
+    State.Fail => 1,
+    State.Unverified => 2,
+  };
+}
+
+fn st(n: Int) -> State
+  intent "0 = 合格、1 = 不合格、それ以外 = 未検証"
+  requires none
+  ensures none
+  effects none
+{
+  if n == 0 {
+    return State.Pass;
+  }
+  if n == 1 {
+    return State.Fail;
+  }
+  return State.Unverified;
+}
+
+fn rv(n: Int) -> Review
+  intent "0 = 未確認、1 = 合格、それ以外 = 不合格"
+  requires none
+  ensures none
+  effects none
+{
+  if n == 0 {
+    return Review.Unchecked;
+  }
+  if n == 1 {
+    return Review.Pass;
+  }
+  return Review.Fail;
+}
+
+fn expect_overall(a: Int, b: Int) -> Int
+  intent "必須 2 件の総合の期待値（不合格があれば 1、無くて未検証があれば 2、両方合格なら 0）"
+  requires none
+  ensures none
+  effects none
+{
+  if a == 1 || b == 1 {
+    return 1;
+  }
+  if a == 2 || b == 2 {
+    return 2;
+  }
+  return 0;
+}
+
+pub fn main() -> Int
+  intent "Kugutsu 段1b の効果の静的照合と 3 状態判定の試験（0 なら全部通った）"
+  requires none
+  ensures none
+  effects none
+{
+  let d = decl(&"none");
+
+  // 宣言の範囲内の要求は通る
+  let mut ok = List.new();
+  ok.push(use_read(&"materials/shiji.glb"));
+  ok.push(use_write(&"out/", &"glb"));
+  if check_uses(&d, &ok).len() != 0 {
+    return 1;
+  }
+  if check_uses(&d, &List.new()).len() != 0 {
+    return 2;
+  }
+
+  // 未宣言の効果は理由付きで弾かれる
+  if code_for(&d, use_read(&"materials/other.glb"), &"effects.read.undeclared") != 0 {
+    return 3;
+  }
+  if code_for(&d, use_write(&"elsewhere/", &"glb"), &"effects.write.undeclared") != 0 {
+    return 4;
+  }
+  if code_for(&d, use_write(&"out/", &"vrm"), &"effects.write.undeclared") != 0 {
+    return 5;
+  }
+  if code_for(&d, use_network(&"api.example.test"), &"effects.network.undeclared") != 0 {
+    return 6;
+  }
+  if code_for(&d, use_other(&"exec", &"rm"), &"effects.kind.unknown") != 0 {
+    return 7;
+  }
+  if code_for(&d, use_read(&""), &"effects.target.empty") != 0 {
+    return 8;
+  }
+
+  // 通信を宣言した場合は、宣言した通信先だけが通る
+  let with_net = decl(&"api.example.test");
+  if check_uses(&with_net, &one(use_network(&"api.example.test"))).len() != 0 {
+    return 9;
+  }
+  if code_for(&with_net, use_network(&"evil.example.test"), &"effects.network.undeclared") != 0 {
+    return 10;
+  }
+
+  // 通信の宣言が空なら、要求が無くても弾く（既定値で補わない）
+  let blank = decl(&"");
+  let fb = check_uses(&blank, &List.new());
+  if !has_code(&fb, &"missing.effects.network") || !reasoned(&fb) {
+    return 11;
+  }
+
+  // 宣言と同じ文字列でも、.. を含む対象は弾く
+  let mut esc = declared(&"none");
+  esc.reads.push("materials/../secret.txt");
+  if code_for(&esc, use_read(&"materials/../secret.txt"), &"effects.path.escape") != 0 {
+    return 12;
+  }
+
+  // 宣言と同じ文字列でも、絶対パスは弾く（読み取り・書き出しとも）。ドライブ指定も同じ
+  let mut abs = declared(&"none");
+  abs.reads.push("/tmp/material.glb");
+  abs.reads.push("C:/material.glb");
+  abs.writes.push(write_decl(&"/out/", &"glb"));
+  if code_for(&abs, use_read(&"/tmp/material.glb"), &"effects.path.absolute") != 0 {
+    return 15;
+  }
+  if code_for(&abs, use_read(&"C:/material.glb"), &"effects.path.absolute") != 0 {
+    return 16;
+  }
+  if code_for(&abs, use_write(&"/out/", &"glb"), &"effects.path.absolute") != 0 {
+    return 17;
+  }
+
+  // 書き出しの形式が空なら、宣言と一致しても弾く
+  let mut nofmt = declared(&"none");
+  nofmt.writes.push(write_decl(&"out/", &""));
+  if code_for(&nofmt, use_write(&"out/", &""), &"effects.format.empty") != 0 {
+    return 18;
+  }
+
+  // 未宣言が複数あれば、その数だけ指摘が出る
+  let mut many = List.new();
+  many.push(use_read(&"a"));
+  many.push(use_write(&"b/", &"glb"));
+  many.push(use_network(&"c"));
+  if check_uses(&d, &many).len() != 3 {
+    return 13;
+  }
+
+  // 通信しない（none）と宣言したとき、通信先の名前が none でも通さない
+  if code_for(&d, use_network(&"none"), &"effects.network.undeclared") != 0 {
+    return 14;
+  }
+
+  // 3 状態の総合: 必須 2 件の 9 通りの組み合わせ。任意の項目は総合に影響しない
+  let mut a = 0;
+  while a < 3 {
+    let mut b = 0;
+    while b < 3 {
+      let mut items = List.new();
+      items.push(item(&"x", st(a), true));
+      items.push(item(&"y", st(b), true));
+      items.push(item(&"opt", State.Fail, false));
+      if enc(overall(&items)) != expect_overall(a, b) {
+        return 20 + a * 3 + b;
+      }
+      b = b + 1;
+    }
+    a = a + 1;
+  }
+  // 必須が無い（空、または任意だけ）なら、何も確かめていないので未検証
+  if enc(overall(&List.new())) != 2 {
+    return 40;
+  }
+  let mut only_opt = List.new();
+  only_opt.push(item(&"opt", State.Pass, false));
+  if enc(overall(&only_opt)) != 2 {
+    return 41;
+  }
+
+  // 最終適合: 機械検査（3）× 画像レビュー（3）。両方が合格のときだけ合格、どちらかが不合格なら不合格
+  let mut m = 0;
+  while m < 3 {
+    let mut r = 0;
+    while r < 3 {
+      let mut want = 2;
+      if m == 0 && r == 1 {
+        want = 0;
+      }
+      if m == 1 || r == 2 {
+        want = 1;
+      }
+      if enc(final_state(st(m), rv(r))) != want {
+        return 50 + m * 3 + r;
+      }
+      r = r + 1;
+    }
+    m = m + 1;
+  }
+  return 0;
+}

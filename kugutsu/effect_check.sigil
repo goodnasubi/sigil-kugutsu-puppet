@@ -1,0 +1,234 @@
+module kugutsu.effect_check
+  targets server
+  trust none
+
+use kugutsu.spec.Finding;
+use kugutsu.spec.finding;
+
+// Kugutsu 段 1b: 効果の静的照合（ADR 0001 決定 8）。
+// - 制作プログラムが要求する効果（読み取り・書き出し・通信）の一覧を、仕様の効果宣言と照合し、未宣言の効果を理由付きで弾く。
+// - 読み取りは宣言した参照先のみ、書き出しは宣言したフォルダと形式のみ、通信は宣言が none なら 1 件でも弾く。
+// - 宣言が欠けているものは既定値で補わず弾く（通信の宣言が空、など）。
+// - 親ディレクトリへ抜ける `..`、絶対パス、空の対象、書き出しの空の形式は、宣言と一致しても弾く。
+// - これは静的な照合で、外部バックエンドの実行時の拒否（段 1c 以降）の代わりにはならない。
+
+pub struct WriteDecl {
+  dir: String,
+  format: String,
+}
+
+pub struct Declared {
+  reads: List<String>,
+  writes: List<WriteDecl>,
+  network: String,
+}
+
+pub struct Use {
+  kind: String,
+  target: String,
+  format: String,
+}
+
+pub fn write_decl(dir: &String, format: &String) -> WriteDecl
+  intent "書き出し先の宣言（フォルダと形式）を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return WriteDecl { dir: dir.clone(), format: format.clone() };
+}
+
+pub fn declared(network: &String) -> Declared
+  intent "読み取り・書き出しが空で、通信の宣言だけを持つ効果宣言を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Declared { reads: List.new(), writes: List.new(), network: network.clone() };
+}
+
+pub fn use_read(target: &String) -> Use
+  intent "読み取りの要求を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Use { kind: "read", target: target.clone(), format: "" };
+}
+
+pub fn use_write(dir: &String, format: &String) -> Use
+  intent "書き出しの要求を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Use { kind: "write", target: dir.clone(), format: format.clone() };
+}
+
+pub fn use_network(target: &String) -> Use
+  intent "通信の要求を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Use { kind: "network", target: target.clone(), format: "" };
+}
+
+pub fn use_other(kind: &String, target: &String) -> Use
+  intent "種類が読み取り・書き出し・通信のどれでもない要求を作る（弾かれることの試験用）"
+  requires none
+  ensures none
+  effects none
+{
+  return Use { kind: kind.clone(), target: target.clone(), format: "" };
+}
+
+fn has_dotdot(s: &String) -> Bool
+  intent "対象が親ディレクトリへ抜ける .. を含むか"
+  requires none
+  ensures none
+  effects none
+{
+  let b = s.as_bytes();
+  let mut i = 0;
+  while i + 1 < b.byte_len() {
+    if b.get(i).unwrap_or(0) == 46 && b.get(i + 1).unwrap_or(0) == 46 {
+      return true;
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn is_absolute(s: &String) -> Bool
+  intent "対象が絶対パス（先頭が / か \\、または X: のドライブ指定）か"
+  requires none
+  ensures none
+  effects none
+{
+  let b = s.as_bytes();
+  let first = b.get(0).unwrap_or(0);
+  if first == 47 || first == 92 {
+    return true;
+  }
+  return b.get(1).unwrap_or(0) == 58;
+}
+
+fn read_declared(d: &Declared, target: &String) -> Bool
+  intent "読み取りの対象が宣言した参照先にあるか"
+  requires none
+  ensures none
+  effects none
+{
+  let mut i = 0;
+  while i < d.reads.len() {
+    match d.reads.get(i) {
+      Some(r) => {
+        if r == target {
+          return true;
+        }
+      }
+      None => {
+        return false;
+      }
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn write_declared(d: &Declared, dir: &String, format: &String) -> Bool
+  intent "書き出しのフォルダと形式の組が宣言にあるか"
+  requires none
+  ensures none
+  effects none
+{
+  let mut i = 0;
+  while i < d.writes.len() {
+    match d.writes.get(i) {
+      Some(w) => {
+        if w.dir == dir && w.format == format {
+          return true;
+        }
+      }
+      None => {
+        return false;
+      }
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn check_one(d: &Declared, u: &Use, out: &mut List<Finding>)
+  intent "要求 1 件を宣言と照合し、未宣言なら理由付きの指摘を足す"
+  requires none
+  ensures none
+  effects none
+{
+  if u.target.byte_len() == 0 {
+    out.push(finding(&"effects.target.empty", &u.kind, &"効果の対象が空（何に対する効果か分からないものは弾く）"));
+    return;
+  }
+  if has_dotdot(&u.target) {
+    out.push(finding(&"effects.path.escape", &u.target, &"対象に .. を含む（宣言した範囲の外へ抜ける可能性があるので弾く）"));
+    return;
+  }
+  if is_absolute(&u.target) {
+    out.push(finding(&"effects.path.absolute", &u.target, &"対象が絶対パス（宣言と一致しても、素材・指定フォルダの外を指せるので弾く）"));
+    return;
+  }
+  if u.kind == "write" && u.format.byte_len() == 0 {
+    out.push(finding(&"effects.format.empty", &u.target, &"書き出しの形式が空（フォルダと形式の組で宣言する）"));
+    return;
+  }
+  if u.kind == "read" {
+    if !read_declared(&d, &u.target) {
+      out.push(finding(&"effects.read.undeclared", &u.target, &"宣言していない読み取り（effects.reads に無い）"));
+    }
+    return;
+  }
+  if u.kind == "write" {
+    if !write_declared(&d, &u.target, &u.format) {
+      out.push(finding(&"effects.write.undeclared", &u.target, &"宣言していない書き出し（effects.writes に、そのフォルダと形式の組が無い）"));
+    }
+    return;
+  }
+  if u.kind == "network" {
+    if d.network == "none" {
+      out.push(finding(&"effects.network.undeclared", &u.target, &"通信しない（none）と宣言しているのに通信を要求している"));
+    } else {
+      if d.network != u.target {
+        out.push(finding(&"effects.network.undeclared", &u.target, &"宣言した通信先と一致しない"));
+      }
+    }
+    return;
+  }
+  out.push(finding(&"effects.kind.unknown", &u.kind, &"効果の種類が読み取り・書き出し・通信のどれでもない"));
+}
+
+// 範囲: 要求の一覧を宣言と照合する。指摘が 0 件なら、要求はすべて宣言の範囲内。要求が空でも、通信の宣言が空なら指摘になる。
+pub fn check_uses(d: &Declared, uses: &List<Use>) -> List<Finding>
+  intent "未宣言の読み取り・書き出し・通信を、理由付きの指摘として返す"
+  requires none
+  ensures none
+  effects none
+{
+  let mut out = List.new();
+  if d.network.byte_len() == 0 {
+    out.push(finding(&"missing.effects.network", &"effects.network", &"通信の有無が宣言されていない（省略は弾く。通信しないなら none と明記する）"));
+  }
+  let mut i = 0;
+  while i < uses.len() {
+    match uses.get(i) {
+      Some(u) => {
+        check_one(&d, &u, &mut out);
+      }
+      None => {
+        return out;
+      }
+    }
+    i = i + 1;
+  }
+  return out;
+}

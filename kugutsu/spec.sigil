@@ -77,6 +77,15 @@ pub struct Asset {
   license: String,
 }
 
+pub fn finding(code: &String, subject: &String, reason: &String) -> Finding
+  intent "指摘を 1 件作る（他のモジュールの検査が同じ形の指摘を返すための入口）"
+  requires none
+  ensures none
+  effects none
+{
+  return Finding { code: code.clone(), subject: subject.clone(), reason: reason.clone() };
+}
+
 pub struct Spec {
   name: String,
   version: String,
