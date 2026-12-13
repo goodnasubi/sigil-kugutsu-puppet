@@ -1,0 +1,597 @@
+module kugutsu.spec
+  targets server
+  trust none
+
+// Kugutsu 段 1a: 仕様チェッカの核（ADR 0001 決定 3・決定 4・決定 8、docs/spec-schema.md）。
+// - 仕様は Sigil の構造体の値として表す（DSL の構文は未決定のため、この段では決めない。spec-schema.md の項目名・規則に合わせる）。
+// - 検査器は仕様を測らない。宣言の欠落・参照先の欠落・矛盾・効果の未宣言を、理由付きの指摘として返す。
+// - 指摘が 0 件なら通る。1 件でもあれば通らない。検査できない項目（任意項目の欠落）は指摘にしない（未検証の扱いは段 2 以降）。
+// - 長さは m、角度は度、比率は無次元。空文字列の id・親は「無い」を表す。
+
+pub struct Finding {
+  code: String,
+  subject: String,
+  reason: String,
+}
+
+pub struct Obj {
+  id: String,
+  role: String,
+  parent: String,
+}
+
+pub struct Dim {
+  id: String,
+  nominal: Float,
+  tol_plus: Float,
+  tol_minus: Float,
+}
+
+pub struct Prop {
+  id: String,
+  nominal: Float,
+  tol_plus: Float,
+  tol_minus: Float,
+  numerator: String,
+  denominator: String,
+}
+
+pub struct Mat {
+  id: String,
+  applies_to: List<String>,
+}
+
+pub struct ShapeKey {
+  id: String,
+  target: String,
+  lo: Float,
+  hi: Float,
+  breakage_ref: String,
+}
+
+pub struct Bone {
+  id: String,
+  parent: String,
+  joint: String,
+}
+
+pub struct JointRange {
+  joint: String,
+  min_deg: Int,
+  max_deg: Int,
+}
+
+pub struct Camera {
+  id: String,
+}
+
+pub struct Silhouette {
+  view: String,
+  camera: String,
+  reference: String,
+  tol_m: Float,
+}
+
+pub struct Asset {
+  id: String,
+  license: String,
+}
+
+pub struct Spec {
+  name: String,
+  version: String,
+  unit: String,
+  objects: List<Obj>,
+  dims: List<Dim>,
+  props: List<Prop>,
+  materials: List<Mat>,
+  shape_keys: List<ShapeKey>,
+  bones: List<Bone>,
+  ranges: List<JointRange>,
+  rest_pose: String,
+  cameras: List<Camera>,
+  silhouettes: List<Silhouette>,
+  breakage_ids: List<String>,
+  assets: List<Asset>,
+  network: String,
+  publish: Bool,
+  approval_boundary: Bool,
+}
+
+// 範囲: 他のモジュール（仕様を書く側・試験）が構造体を作るための入口（言語規則: 構造体リテラルは定義したモジュールだけ）。
+pub fn obj(id: &String, role: &String, parent: &String) -> Obj
+  intent "オブジェクトを作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Obj { id: id.clone(), role: role.clone(), parent: parent.clone() };
+}
+
+pub fn dim(id: &String, nominal: Float, tol_plus: Float, tol_minus: Float) -> Dim
+  intent "寸法を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Dim { id: id.clone(), nominal: nominal, tol_plus: tol_plus, tol_minus: tol_minus };
+}
+
+pub fn prop(id: &String, nominal: Float, tol_plus: Float, tol_minus: Float, numerator: &String, denominator: &String) -> Prop
+  intent "比率を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Prop { id: id.clone(), nominal: nominal, tol_plus: tol_plus, tol_minus: tol_minus, numerator: numerator.clone(), denominator: denominator.clone() };
+}
+
+pub fn mat(id: &String, applies_to: List<String>) -> Mat
+  intent "マテリアルを作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Mat { id: id.clone(), applies_to: applies_to };
+}
+
+pub fn shape_key(id: &String, target: &String, lo: Float, hi: Float, breakage_ref: &String) -> ShapeKey
+  intent "シェイプキーを作る"
+  requires none
+  ensures none
+  effects none
+{
+  return ShapeKey { id: id.clone(), target: target.clone(), lo: lo, hi: hi, breakage_ref: breakage_ref.clone() };
+}
+
+pub fn bone(id: &String, parent: &String, joint: &String) -> Bone
+  intent "骨を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Bone { id: id.clone(), parent: parent.clone(), joint: joint.clone() };
+}
+
+pub fn joint_range(joint: &String, min_deg: Int, max_deg: Int) -> JointRange
+  intent "関節の可動範囲を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return JointRange { joint: joint.clone(), min_deg: min_deg, max_deg: max_deg };
+}
+
+pub fn camera(id: &String) -> Camera
+  intent "カメラを作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Camera { id: id.clone() };
+}
+
+pub fn silhouette(view: &String, camera: &String, reference: &String, tol_m: Float) -> Silhouette
+  intent "シルエットの宣言を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Silhouette { view: view.clone(), camera: camera.clone(), reference: reference.clone(), tol_m: tol_m };
+}
+
+pub fn asset(id: &String, license: &String) -> Asset
+  intent "素材を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Asset { id: id.clone(), license: license.clone() };
+}
+
+pub fn new_spec(name: &String, version: &String, unit: &String, network: &String) -> Spec
+  intent "必須の文字列だけを持つ空の仕様を作る（一覧は空、公開しない）"
+  requires none
+  ensures none
+  effects none
+{
+  return Spec { name: name.clone(), version: version.clone(), unit: unit.clone(), objects: List.new(), dims: List.new(), props: List.new(), materials: List.new(), shape_keys: List.new(), bones: List.new(), ranges: List.new(), rest_pose: "", cameras: List.new(), silhouettes: List.new(), breakage_ids: List.new(), assets: List.new(), network: network.clone(), publish: false, approval_boundary: false };
+}
+
+fn add(out: &mut List<Finding>, code: &String, subject: &String, reason: &String)
+  intent "指摘を 1 件足す"
+  requires none
+  ensures none
+  effects none
+{
+  out.push(Finding { code: code.clone(), subject: subject.clone(), reason: reason.clone() });
+}
+
+fn has(ids: &List<String>, x: &String) -> Bool
+  intent "id の一覧に x があるか"
+  requires none
+  ensures none
+  effects none
+{
+  let mut i = 0;
+  while i < ids.len() {
+    match ids.get(i) {
+      Some(s) => {
+        if s == x {
+          return true;
+        }
+      }
+      None => {
+        return false;
+      }
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn object_ids(s: &Spec) -> List<String>
+  intent "オブジェクトの id の一覧"
+  requires none
+  ensures none
+  effects none
+{
+  let mut ids = List.new();
+  let mut i = 0;
+  while i < s.objects.len() {
+    match s.objects.get(i) {
+      Some(o) => {
+        ids.push(o.id.clone());
+      }
+      None => {
+        return ids;
+      }
+    }
+    i = i + 1;
+  }
+  return ids;
+}
+
+fn check_required(s: &Spec, out: &mut List<Finding>)
+  intent "必須項目（名前・版・単位・カメラ・オブジェクト・寸法・効果の通信）の欠落を指摘する"
+  requires none
+  ensures none
+  effects none
+{
+  if s.name.byte_len() == 0 {
+    add(&mut out, &"missing.name", &"name", &"仕様の名前が無い");
+  }
+  if s.version.byte_len() == 0 {
+    add(&mut out, &"missing.version", &"version", &"仕様の版が無い");
+  }
+  if s.unit != "m" {
+    add(&mut out, &"unit.not_meter", &"coordinate_system.unit", &"座標系の単位が m でない（単位の混在は弾く）");
+  }
+  if s.objects.len() == 0 {
+    add(&mut out, &"missing.objects", &"objects", &"オブジェクトが 1 つも宣言されていない");
+  }
+  if s.dims.len() == 0 {
+    add(&mut out, &"missing.dimensions", &"dimensions", &"主要寸法が 1 つも宣言されていない");
+  }
+  if s.cameras.len() == 0 {
+    add(&mut out, &"missing.cameras", &"cameras", &"カメラが 1 つも宣言されていない");
+  }
+  if s.network.byte_len() == 0 {
+    add(&mut out, &"missing.effects.network", &"effects.network", &"通信の有無が宣言されていない（省略は弾く。通信しないなら none と明記する）");
+  }
+}
+
+fn check_objects(s: &Spec, out: &mut List<Finding>)
+  intent "オブジェクトの親の参照先と id の重複を指摘する"
+  requires none
+  ensures none
+  effects none
+{
+  let ids = object_ids(&s);
+  let mut i = 0;
+  while i < s.objects.len() {
+    match s.objects.get(i) {
+      Some(o) => {
+        if o.parent.byte_len() > 0 && !has(&ids, &o.parent) {
+          add(&mut out, &"ref.object.parent", &o.id, &"親のオブジェクトが宣言されていない");
+        }
+        let mut j = 0;
+        while j < i {
+          match s.objects.get(j) {
+            Some(p) => {
+              if p.id == o.id {
+                add(&mut out, &"dup.object", &o.id, &"オブジェクトの id が重複している");
+              }
+            }
+            None => {
+              return;
+            }
+          }
+          j = j + 1;
+        }
+      }
+      None => {
+        return;
+      }
+    }
+    i = i + 1;
+  }
+}
+
+fn tol_bad(nominal: Float, plus: Float, minus: Float) -> Bool
+  intent "許容差が矛盾しているか（負・両側ゼロ）"
+  requires none
+  ensures none
+  effects none
+{
+  return plus < 0.0 || minus < 0.0 || (plus == 0.0 && minus == 0.0);
+}
+
+fn check_dims(s: &Spec, out: &mut List<Finding>)
+  intent "寸法の許容差の矛盾（負・両側ゼロ・下限が 0 以下）と、比率の分子・分母の参照先を指摘する"
+  requires none
+  ensures none
+  effects none
+{
+  let mut dim_ids = List.new();
+  let mut i = 0;
+  while i < s.dims.len() {
+    match s.dims.get(i) {
+      Some(d) => {
+        dim_ids.push(d.id.clone());
+        if tol_bad(d.nominal, d.tol_plus, d.tol_minus) {
+          add(&mut out, &"tol.contradiction", &d.id, &"許容差が負、または両側ゼロ（完全一致の要求は矛盾として弾く）");
+        } else {
+          if d.nominal - d.tol_minus <= 0.0 {
+            add(&mut out, &"tol.nonpositive_lower", &d.id, &"許容差を引いた下限が 0 以下（正の大きさを持つ寸法として矛盾）");
+          }
+        }
+      }
+      None => {
+        return;
+      }
+    }
+    i = i + 1;
+  }
+  let mut k = 0;
+  while k < s.props.len() {
+    match s.props.get(k) {
+      Some(p) => {
+        if tol_bad(p.nominal, p.tol_plus, p.tol_minus) {
+          add(&mut out, &"tol.contradiction", &p.id, &"比率の許容差が負、または両側ゼロ");
+        }
+        if !has(&dim_ids, &p.numerator) {
+          add(&mut out, &"ref.proportion.numerator", &p.id, &"分子として参照する寸法 id が宣言されていない");
+        }
+        if !has(&dim_ids, &p.denominator) {
+          add(&mut out, &"ref.proportion.denominator", &p.id, &"分母として参照する寸法 id が宣言されていない");
+        }
+      }
+      None => {
+        return;
+      }
+    }
+    k = k + 1;
+  }
+}
+
+fn check_materials_and_keys(s: &Spec, out: &mut List<Finding>)
+  intent "マテリアルの適用先・シェイプキーの対象と破綻条件の参照先・値の範囲を指摘する"
+  requires none
+  ensures none
+  effects none
+{
+  let ids = object_ids(&s);
+  let mut i = 0;
+  while i < s.materials.len() {
+    match s.materials.get(i) {
+      Some(m) => {
+        let mut j = 0;
+        while j < m.applies_to.len() {
+          match m.applies_to.get(j) {
+            Some(t) => {
+              if !has(&ids, &t) {
+                add(&mut out, &"ref.material.target", &m.id, &"適用先のオブジェクトが宣言されていない");
+              }
+            }
+            None => {
+              return;
+            }
+          }
+          j = j + 1;
+        }
+      }
+      None => {
+        return;
+      }
+    }
+    i = i + 1;
+  }
+  let mut k = 0;
+  while k < s.shape_keys.len() {
+    match s.shape_keys.get(k) {
+      Some(sk) => {
+        if !has(&ids, &sk.target) {
+          add(&mut out, &"ref.shape_key.target", &sk.id, &"対象のオブジェクトが宣言されていない");
+        }
+        if sk.lo > sk.hi {
+          add(&mut out, &"range.shape_key", &sk.id, &"値の範囲の下限が上限を超えている");
+        }
+        if sk.breakage_ref.byte_len() > 0 && !has(&s.breakage_ids, &sk.breakage_ref) {
+          add(&mut out, &"ref.shape_key.breakage", &sk.id, &"参照する破綻条件が宣言されていない");
+        }
+      }
+      None => {
+        return;
+      }
+    }
+    k = k + 1;
+  }
+}
+
+fn check_rig(s: &Spec, out: &mut List<Finding>)
+  intent "骨の親の参照先・可動範囲の関節の参照先・下限が上限を超える矛盾・基準ポーズの欠落を指摘する"
+  requires none
+  ensures none
+  effects none
+{
+  if s.bones.len() == 0 {
+    if s.ranges.len() > 0 {
+      add(&mut out, &"missing.rig.bones", &"rig.bones", &"可動範囲があるのに骨格が宣言されていない");
+    }
+    return;
+  }
+  let mut bone_ids = List.new();
+  let mut joints = List.new();
+  let mut i = 0;
+  while i < s.bones.len() {
+    match s.bones.get(i) {
+      Some(b) => {
+        bone_ids.push(b.id.clone());
+        if b.joint.byte_len() > 0 {
+          joints.push(b.joint.clone());
+        }
+      }
+      None => {
+        return;
+      }
+    }
+    i = i + 1;
+  }
+  let mut j = 0;
+  while j < s.bones.len() {
+    match s.bones.get(j) {
+      Some(b) => {
+        if b.parent.byte_len() > 0 && !has(&bone_ids, &b.parent) {
+          add(&mut out, &"ref.bone.parent", &b.id, &"親の骨が宣言されていない");
+        }
+      }
+      None => {
+        return;
+      }
+    }
+    j = j + 1;
+  }
+  if s.rest_pose.byte_len() == 0 {
+    add(&mut out, &"missing.rig.rest_pose", &"rig.rest_pose", &"リグを宣言したのに基準ポーズが無い");
+  }
+  if s.ranges.len() == 0 {
+    add(&mut out, &"missing.rig.ranges", &"rig.ranges", &"リグを宣言したのに可動範囲が無い");
+  }
+  let mut k = 0;
+  while k < s.ranges.len() {
+    match s.ranges.get(k) {
+      Some(r) => {
+        if !has(&joints, &r.joint) {
+          add(&mut out, &"ref.range.joint", &r.joint, &"可動範囲の関節が骨格で定義されていない");
+        }
+        if r.min_deg > r.max_deg {
+          add(&mut out, &"range.joint", &r.joint, &"可動範囲の下限が上限を超えている");
+        }
+      }
+      None => {
+        return;
+      }
+    }
+    k = k + 1;
+  }
+}
+
+fn check_silhouettes(s: &Spec, out: &mut List<Finding>)
+  intent "シルエットのカメラ・参照画像の参照先と許容差を指摘する"
+  requires none
+  ensures none
+  effects none
+{
+  let mut cams = List.new();
+  let mut i = 0;
+  while i < s.cameras.len() {
+    match s.cameras.get(i) {
+      Some(c) => {
+        cams.push(c.id.clone());
+      }
+      None => {
+        return;
+      }
+    }
+    i = i + 1;
+  }
+  let mut assets = List.new();
+  let mut a = 0;
+  while a < s.assets.len() {
+    match s.assets.get(a) {
+      Some(x) => {
+        assets.push(x.id.clone());
+      }
+      None => {
+        return;
+      }
+    }
+    a = a + 1;
+  }
+  let mut k = 0;
+  while k < s.silhouettes.len() {
+    match s.silhouettes.get(k) {
+      Some(v) => {
+        if !has(&cams, &v.camera) {
+          add(&mut out, &"ref.silhouette.camera", &v.view, &"視点のカメラが宣言されていない");
+        }
+        if !has(&assets, &v.reference) {
+          add(&mut out, &"ref.silhouette.reference", &v.view, &"参照画像が素材として宣言されていない");
+        }
+        if v.tol_m <= 0.0 {
+          add(&mut out, &"tol.silhouette", &v.view, &"輪郭の許容差が 0 以下");
+        }
+      }
+      None => {
+        return;
+      }
+    }
+    k = k + 1;
+  }
+}
+
+fn check_effects(s: &Spec, out: &mut List<Finding>)
+  intent "公開の書き出しに人間の承認境界が無い、権利が未宣言の素材を含むまま公開する、を指摘する"
+  requires none
+  ensures none
+  effects none
+{
+  if s.publish {
+    if !s.approval_boundary {
+      add(&mut out, &"effects.publish.no_approval", &"effects.publish", &"販売・公開への書き出しに人間の承認境界が無い（ADR 0001 決定 8）");
+    }
+    let mut i = 0;
+    while i < s.assets.len() {
+      match s.assets.get(i) {
+        Some(x) => {
+          if x.license.byte_len() == 0 {
+            add(&mut out, &"asset.license.undeclared", &x.id, &"権利が未宣言の素材を含む仕様は、公開の書き出しを弾く");
+          }
+        }
+        None => {
+          return;
+        }
+      }
+      i = i + 1;
+    }
+  }
+}
+
+// 範囲: 仕様を検査して指摘の一覧を返す。空なら通る。構文・測定・描画は扱わない（段 2 以降）。
+pub fn check_spec(s: &Spec) -> List<Finding>
+  intent "仕様の欠落・参照先の欠落・矛盾・効果の未宣言を、理由付きの指摘として返す"
+  requires none
+  ensures none
+  effects none
+{
+  let mut out = List.new();
+  check_required(&s, &mut out);
+  check_objects(&s, &mut out);
+  check_dims(&s, &mut out);
+  check_materials_and_keys(&s, &mut out);
+  check_rig(&s, &mut out);
+  check_silhouettes(&s, &mut out);
+  check_effects(&s, &mut out);
+  return out;
+}
