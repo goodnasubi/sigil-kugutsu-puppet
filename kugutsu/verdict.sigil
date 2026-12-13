@@ -1,0 +1,111 @@
+module kugutsu.verdict
+  targets server
+  trust none
+
+// Kugutsu 段 1b: 検査結果の 3 状態判定（ADR 0001 決定 4）。
+// - 項目ごとに 合格／不合格／未検証。総合も同じ 3 状態。
+// - 必須の項目に不合格が 1 つでもあれば不合格。不合格が無く未検証が残れば未検証。必須がすべて合格のときだけ合格。
+// - 必須の項目が 1 つも無いときは、何も確かめていないので合格にしない（未検証）。
+// - 検査できない項目は未検証で、合格として扱わない。任意（必須でない）の項目は総合に入れない。
+// - 最終適合は、機械検査の総合が合格で、かつ人間の画像レビューが合格のときだけ。画像で破綻が見つかれば機械検査が合格でも不合格。
+
+pub enum State {
+  Pass,
+  Fail,
+  Unverified,
+}
+
+pub enum Review {
+  Unchecked,
+  Pass,
+  Fail,
+}
+
+pub struct Item {
+  id: String,
+  state: State,
+  required: Bool,
+}
+
+pub fn item(id: &String, st: State, required: Bool) -> Item
+  intent "検査項目の結果を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Item { id: id.clone(), state: st, required: required };
+}
+
+// 範囲: 必須の項目だけを見て総合を決める。
+pub fn overall(items: &List<Item>) -> State
+  intent "必須の項目から総合判定を決める（不合格 > 未検証 > 合格。必須が無ければ未検証）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut required = 0;
+  let mut fail = false;
+  let mut unverified = false;
+  let mut i = 0;
+  while i < items.len() {
+    match items.get(i) {
+      Some(it) => {
+        if it.required {
+          required = required + 1;
+          match it.state {
+            State.Fail => {
+              fail = true;
+            }
+            State.Unverified => {
+              unverified = true;
+            }
+            State.Pass => {}
+          }
+        }
+      }
+      None => {
+        return State.Unverified;
+      }
+    }
+    i = i + 1;
+  }
+  if fail {
+    return State.Fail;
+  }
+  if unverified || required == 0 {
+    return State.Unverified;
+  }
+  return State.Pass;
+}
+
+// 範囲: 機械検査の総合と画像レビューから、成果物の最終適合を決める。
+pub fn final_state(machine: State, review: Review) -> State
+  intent "最終適合を決める（画像の不合格か機械検査の不合格は不合格、両方が合格のときだけ合格、それ以外は未検証）"
+  requires none
+  ensures none
+  effects none
+{
+  let review_fail = match review {
+    Review.Fail => true,
+    _ => false,
+  };
+  let machine_fail = match machine {
+    State.Fail => true,
+    _ => false,
+  };
+  if review_fail || machine_fail {
+    return State.Fail;
+  }
+  let machine_pass = match machine {
+    State.Pass => true,
+    _ => false,
+  };
+  let review_pass = match review {
+    Review.Pass => true,
+    _ => false,
+  };
+  if machine_pass && review_pass {
+    return State.Pass;
+  }
+  return State.Unverified;
+}
