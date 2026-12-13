@@ -46,6 +46,9 @@ fn build(v: Int) -> Spec
 
   let mut objects = List.new();
   objects.push(obj(&"body", &"body", &""));
+  if v == 26 {
+    objects.push(obj(&"", &"prop", &""));
+  }
   let mut hair_parent = "body";
   if v == 6 {
     hair_parent = "nobody";
@@ -70,6 +73,9 @@ fn build(v: Int) -> Spec
   }
   dims.push(dim(&"height", h_nom, h_plus, h_minus));
   dims.push(dim(&"head_height", 0.31, 0.01, 0.01));
+  if v == 25 {
+    dims.push(dim(&"height", 1.2, 0.05, 0.05));
+  }
 
   let mut props = List.new();
   let mut numer = "height";
@@ -111,6 +117,9 @@ fn build(v: Int) -> Spec
     neck_parent = "missing_bone";
   }
   bones.push(bone(&"neck", &neck_parent, &"neck"));
+  if v == 27 {
+    bones.push(bone(&"elbow", &"hips", &"elbow"));
+  }
 
   let mut ranges = List.new();
   let mut joint = "neck";
@@ -257,6 +266,9 @@ fn expected(v: Int) -> String
     20 => "ref.silhouette.reference",
     21 => "effects.publish.no_approval",
     22 => "asset.license.undeclared",
+    25 => "dup.id",
+    26 => "missing.id",
+    27 => "missing.range.joint",
     _ => "tol.silhouette",
   };
 }
@@ -274,9 +286,12 @@ pub fn main() -> Int
   if kugutsu_check(24).len() != 0 {
     return 2;
   }
-  // 壊した仕様は、壊した箇所に対応する指摘が理由付きで出る（1〜23）。番号 + 100 で失敗した variant を返す
+  // 壊した仕様は、壊した箇所に対応する指摘が理由付きで出る（1〜27。24 は正常）。番号 + 100 で失敗した variant を返す
   let mut v = 1;
-  while v <= 23 {
+  while v <= 27 {
+    if v == 24 {
+      v = v + 1;
+    }
     let found = kugutsu_check(v);
     if found.len() == 0 {
       return 100 + v;

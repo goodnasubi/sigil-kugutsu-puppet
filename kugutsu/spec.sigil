@@ -495,6 +495,35 @@ fn check_rig(s: &Spec, out: &mut List<Finding>)
     }
     k = k + 1;
   }
+  let mut m = 0;
+  while m < joints.len() {
+    match joints.get(m) {
+      Some(jn) => {
+        let mut found = false;
+        let mut r = 0;
+        while r < s.ranges.len() {
+          match s.ranges.get(r) {
+            Some(x) => {
+              if x.joint == jn {
+                found = true;
+              }
+            }
+            None => {
+              return;
+            }
+          }
+          r = r + 1;
+        }
+        if !found {
+          add(&mut out, &"missing.range.joint", &jn, &"骨格で宣言した関節の可動範囲が無い");
+        }
+      }
+      None => {
+        return;
+      }
+    }
+    m = m + 1;
+  }
 }
 
 fn check_silhouettes(s: &Spec, out: &mut List<Finding>)
@@ -579,6 +608,96 @@ fn check_effects(s: &Spec, out: &mut List<Finding>)
 }
 
 // 範囲: 仕様を検査して指摘の一覧を返す。空なら通る。構文・測定・描画は扱わない（段 2 以降）。
+fn check_id_list(kind: &String, ids: &List<String>, dup_too: Bool, out: &mut List<Finding>)
+  intent "必須の id が空でないことと、（求められたとき）重複が無いことを指摘する"
+  requires none
+  ensures none
+  effects none
+{
+  let mut i = 0;
+  while i < ids.len() {
+    match ids.get(i) {
+      Some(id) => {
+        if id.byte_len() == 0 {
+          add(&mut out, &"missing.id", &kind, &"必須の id が空（空文字列は「無い」を表すので参照先にできない）");
+        } else {
+          if dup_too {
+            let mut j = 0;
+            while j < i {
+              match ids.get(j) {
+                Some(q) => {
+                  if q == id {
+                    add(&mut out, &"dup.id", &id, &"id が重複している（参照先が一つに定まらない）");
+                  }
+                }
+                None => {
+                  return;
+                }
+              }
+              j = j + 1;
+            }
+          }
+        }
+      }
+      None => {
+        return;
+      }
+    }
+    i = i + 1;
+  }
+}
+
+fn check_ids(s: &Spec, out: &mut List<Finding>)
+  intent "オブジェクト・寸法・カメラ・骨の id の空と重複を指摘する（オブジェクトの重複は別の規則）"
+  requires none
+  ensures none
+  effects none
+{
+  check_id_list(&"objects", &object_ids(&s), false, &mut out);
+  let mut dims = List.new();
+  let mut i = 0;
+  while i < s.dims.len() {
+    match s.dims.get(i) {
+      Some(d) => {
+        dims.push(d.id.clone());
+      }
+      None => {
+        return;
+      }
+    }
+    i = i + 1;
+  }
+  check_id_list(&"dimensions", &dims, true, &mut out);
+  let mut cams = List.new();
+  let mut j = 0;
+  while j < s.cameras.len() {
+    match s.cameras.get(j) {
+      Some(c) => {
+        cams.push(c.id.clone());
+      }
+      None => {
+        return;
+      }
+    }
+    j = j + 1;
+  }
+  check_id_list(&"cameras", &cams, true, &mut out);
+  let mut bones = List.new();
+  let mut k = 0;
+  while k < s.bones.len() {
+    match s.bones.get(k) {
+      Some(b) => {
+        bones.push(b.id.clone());
+      }
+      None => {
+        return;
+      }
+    }
+    k = k + 1;
+  }
+  check_id_list(&"bones", &bones, true, &mut out);
+}
+
 pub fn check_spec(s: &Spec) -> List<Finding>
   intent "仕様の欠落・参照先の欠落・矛盾・効果の未宣言を、理由付きの指摘として返す"
   requires none
@@ -587,6 +706,7 @@ pub fn check_spec(s: &Spec) -> List<Finding>
 {
   let mut out = List.new();
   check_required(&s, &mut out);
+  check_ids(&s, &mut out);
   check_objects(&s, &mut out);
   check_dims(&s, &mut out);
   check_materials_and_keys(&s, &mut out);
