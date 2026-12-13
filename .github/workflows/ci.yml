@@ -1,0 +1,60 @@
+name: CI
+
+# Kugutsu の CI（Kura の CI と同じ作り。sigil #1179 の M1 に倣う）。段1a の実装と同時に置く。
+# 中身は、固定した Sigil 処理系を作り、整形の検査と、`tests/run.sh` があればそれを実行するだけ。
+# 後続の段が試験を足したときに、この workflow を直さなくても検査に入る。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # 検査に使う Sigil のコミット。Kura の CI と同じものを使う（このリポジトリの `tests/run.sh` がこのコミットで通ることは CI の結果で確かめる）。
+  # 更新するときは、この行だけを変える PR にする。
+  SIGIL_COMMIT: 1815eb641f47b3ff53686b5d9b072cee8e20d88b
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: goodnasubi/sigil
+          ref: ${{ env.SIGIL_COMMIT }}
+          path: sigil-src
+
+      - uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: sigil-src/target
+          key: sigil-target-${{ runner.os }}-${{ env.SIGIL_COMMIT }}
+
+      - name: Sigil 処理系のビルド
+        run: |
+          set -euo pipefail
+          test "$(git -C sigil-src rev-parse HEAD)" = "$SIGIL_COMMIT"
+          cargo build --release --locked --bin sigil --manifest-path sigil-src/Cargo.toml
+
+      - name: 整形の検査と試験
+        run: |
+          set -euo pipefail
+          sigil="$GITHUB_WORKSPACE/sigil-src/target/release/sigil"
+          mapfile -t files < <(find kugutsu tests -name '*.sigil' 2>/dev/null | sort)
+          if [ "${#files[@]}" -gt 0 ]; then
+            "$sigil" fmt --check "${files[@]}"
+            echo "fmt: ${#files[@]} ファイル"
+          else
+            echo "fmt: 検査する .sigil がまだ無い"
+          fi
+          if [ -f tests/run.sh ]; then
+            SIGIL="$sigil" bash tests/run.sh
+          else
+            echo "tests/run.sh がまだ無い（試験は段1a 以降で足される）"
+          fi

@@ -1,0 +1,317 @@
+module tests.spec_check_1a
+  targets server
+  trust none
+
+use kugutsu.spec.Finding;
+use kugutsu.spec.Spec;
+use kugutsu.spec.asset;
+use kugutsu.spec.bone;
+use kugutsu.spec.camera;
+use kugutsu.spec.check_spec;
+use kugutsu.spec.dim;
+use kugutsu.spec.joint_range;
+use kugutsu.spec.mat;
+use kugutsu.spec.new_spec;
+use kugutsu.spec.obj;
+use kugutsu.spec.prop;
+use kugutsu.spec.shape_key;
+use kugutsu.spec.silhouette;
+
+// 戻り値 0 = 全検査が通った。0 以外は最初に失敗した検査の番号。
+// 仕様（docs/spec-schema.md §3 の 1 体と同じ内容）を 1 件つくり、variant ごとに 1 か所だけ壊して、
+// 指摘が理由付きで出ること（正常系は指摘 0 件）を確かめる。
+
+fn build(v: Int) -> Spec
+  intent "variant 0 は正常な仕様。1 以上はその番号の箇所だけを壊した仕様を返す"
+  requires none
+  ensures none
+  effects none
+{
+  let mut name = "sample_character";
+  if v == 1 {
+    name = "";
+  }
+  let mut version = "0.1.0";
+  if v == 2 {
+    version = "";
+  }
+  let mut unit = "m";
+  if v == 3 {
+    unit = "cm";
+  }
+  let mut network = "none";
+  if v == 5 {
+    network = "";
+  }
+
+  let mut objects = List.new();
+  objects.push(obj(&"body", &"body", &""));
+  if v == 26 {
+    objects.push(obj(&"", &"prop", &""));
+  }
+  let mut hair_parent = "body";
+  if v == 6 {
+    hair_parent = "nobody";
+  }
+  objects.push(obj(&"hair", &"hair", &hair_parent));
+  let mut outfit_id = "outfit";
+  if v == 7 {
+    outfit_id = "hair";
+  }
+  objects.push(obj(&outfit_id, &"outfit", &"body"));
+
+  let mut dims = List.new();
+  let mut h_plus = 0.01;
+  let mut h_minus = 0.01;
+  if v == 8 {
+    h_plus = 0.0;
+    h_minus = 0.0;
+  }
+  let mut h_nom = 1.5;
+  if v == 9 {
+    h_nom = 0.005;
+  }
+  dims.push(dim(&"height", h_nom, h_plus, h_minus));
+  dims.push(dim(&"head_height", 0.31, 0.01, 0.01));
+  if v == 25 {
+    dims.push(dim(&"height", 1.2, 0.05, 0.05));
+  }
+
+  let mut props = List.new();
+  let mut numer = "height";
+  if v == 10 {
+    numer = "tallness";
+  }
+  props.push(prop(&"head_units", 4.8, 0.1, 0.1, &numer, &"head_height"));
+
+  let mut materials = List.new();
+  let mut mat_to = List.new();
+  mat_to.push("body");
+  if v == 11 {
+    mat_to.push("ghost");
+  }
+  materials.push(mat(&"skin", mat_to));
+
+  let mut breakage_ids = List.new();
+  breakage_ids.push("face");
+
+  let mut shape_keys = List.new();
+  let mut hi = 1.0;
+  if v == 12 {
+    hi = -1.0;
+  }
+  let mut bref = "face";
+  if v == 13 {
+    bref = "nowhere";
+  }
+  let mut sk_target = "body";
+  if v == 14 {
+    sk_target = "ghost";
+  }
+  shape_keys.push(shape_key(&"blink", &sk_target, 0.0, hi, &bref));
+
+  let mut bones = List.new();
+  bones.push(bone(&"hips", &"", &""));
+  let mut neck_parent = "hips";
+  if v == 17 {
+    neck_parent = "missing_bone";
+  }
+  bones.push(bone(&"neck", &neck_parent, &"neck"));
+  if v == 27 {
+    bones.push(bone(&"elbow", &"hips", &"elbow"));
+  }
+
+  let mut ranges = List.new();
+  let mut joint = "neck";
+  if v == 16 {
+    joint = "tail";
+  }
+  let mut max_deg = 30;
+  if v == 15 {
+    max_deg = -60;
+  }
+  ranges.push(joint_range(&joint, -30, max_deg));
+
+  let mut rest_pose = "standing_arms_down";
+  if v == 18 {
+    rest_pose = "";
+  }
+
+  let mut cameras = List.new();
+  if v != 4 {
+    cameras.push(camera(&"cam_front"));
+  }
+
+  let mut silhouettes = List.new();
+  let mut sil_cam = "cam_front";
+  if v == 19 {
+    sil_cam = "cam_top";
+  }
+  let mut sil_ref = "front.png";
+  if v == 20 {
+    sil_ref = "missing.png";
+  }
+  let mut sil_tol = 0.01;
+  if v == 23 {
+    sil_tol = 0.0;
+  }
+  silhouettes.push(silhouette(&"front", &sil_cam, &sil_ref, sil_tol));
+
+  let mut assets = List.new();
+  let mut lic = "production_and_sale";
+  if v == 22 {
+    lic = "";
+  }
+  assets.push(asset(&"front.png", &lic));
+
+  let mut publish = false;
+  let mut approval = false;
+  if v == 21 || v == 22 || v == 24 {
+    publish = true;
+  }
+  if v == 22 || v == 24 {
+    approval = true;
+  }
+
+  let mut sp = new_spec(&name, &version, &unit, &network);
+  sp.objects = objects;
+  sp.dims = dims;
+  sp.props = props;
+  sp.materials = materials;
+  sp.shape_keys = shape_keys;
+  sp.bones = bones;
+  sp.ranges = ranges;
+  sp.rest_pose = rest_pose;
+  sp.cameras = cameras;
+  sp.silhouettes = silhouettes;
+  sp.breakage_ids = breakage_ids;
+  sp.assets = assets;
+  sp.publish = publish;
+  sp.approval_boundary = approval;
+  return sp;
+}
+
+fn has_code(found: &List<Finding>, code: &String) -> Bool
+  intent "指摘の一覧に、その code のものがあるか"
+  requires none
+  ensures none
+  effects none
+{
+  let mut i = 0;
+  while i < found.len() {
+    match found.get(i) {
+      Some(f) => {
+        if f.code == code {
+          return true;
+        }
+      }
+      None => {
+        return false;
+      }
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn reasoned(found: &List<Finding>) -> Bool
+  intent "すべての指摘に、subject と理由（空でない）が付いているか"
+  requires none
+  ensures none
+  effects none
+{
+  let mut i = 0;
+  while i < found.len() {
+    match found.get(i) {
+      Some(f) => {
+        if f.subject.byte_len() == 0 || f.reason.byte_len() == 0 || f.code.byte_len() == 0 {
+          return false;
+        }
+      }
+      None => {
+        return false;
+      }
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn expected(v: Int) -> String
+  intent "variant が壊した箇所に対応する、期待する指摘の code"
+  requires none
+  ensures none
+  effects none
+{
+  return match v {
+    1 => "missing.name",
+    2 => "missing.version",
+    3 => "unit.not_meter",
+    4 => "missing.cameras",
+    5 => "missing.effects.network",
+    6 => "ref.object.parent",
+    7 => "dup.object",
+    8 => "tol.contradiction",
+    9 => "tol.nonpositive_lower",
+    10 => "ref.proportion.numerator",
+    11 => "ref.material.target",
+    12 => "range.shape_key",
+    13 => "ref.shape_key.breakage",
+    14 => "ref.shape_key.target",
+    15 => "range.joint",
+    16 => "ref.range.joint",
+    17 => "ref.bone.parent",
+    18 => "missing.rig.rest_pose",
+    19 => "ref.silhouette.camera",
+    20 => "ref.silhouette.reference",
+    21 => "effects.publish.no_approval",
+    22 => "asset.license.undeclared",
+    25 => "dup.id",
+    26 => "missing.id",
+    27 => "missing.range.joint",
+    _ => "tol.silhouette",
+  };
+}
+
+pub fn main() -> Int
+  intent "Kugutsu 段 1a の仕様チェッカの試験（0 なら全部通った）"
+  requires none
+  ensures none
+  effects none
+{
+  // 正常な仕様は指摘 0 件で通る。公開する場合も、承認境界と権利の宣言が揃えば通る
+  if kugutsu_check(0).len() != 0 {
+    return 1;
+  }
+  if kugutsu_check(24).len() != 0 {
+    return 2;
+  }
+  // 壊した仕様は、壊した箇所に対応する指摘が理由付きで出る（1〜27。24 は正常）。番号 + 100 で失敗した variant を返す
+  let mut v = 1;
+  while v <= 27 {
+    if v == 24 {
+      v = v + 1;
+    }
+    let found = kugutsu_check(v);
+    if found.len() == 0 {
+      return 100 + v;
+    }
+    if !has_code(&found, &expected(v)) {
+      return 200 + v;
+    }
+    if !reasoned(&found) {
+      return 300 + v;
+    }
+    v = v + 1;
+  }
+  return 0;
+}
+
+fn kugutsu_check(v: Int) -> List<Finding>
+  intent "variant の仕様を検査して指摘の一覧を返す"
+  requires none
+  ensures none
+  effects none
+{
+  return check_spec(&build(v));
+}

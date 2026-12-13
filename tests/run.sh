@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Kugutsu 段1a（仕様チェッカの核）の試験。使い方: SIGIL=/path/to/sigil tests/run.sh（リポジトリの根で実行）
+set -euo pipefail
+SIGIL="${SIGIL:-sigil}"
+cd "$(dirname "$0")/.."
+
+echo "== 1. 検査（型・意図・効果）"
+"$SIGIL" check --root . kugutsu/spec.sigil
+"$SIGIL" check --root . tests/spec_check_1a.sigil
+
+echo "== 2. 実行試験（0 = 全部通る。0 以外は失敗した検査の番号）"
+"$SIGIL" --root . tests/spec_check_1a.sigil
+echo "全て通った"
