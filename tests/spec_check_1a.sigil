@@ -9,20 +9,26 @@ use kugutsu.spec.bone;
 use kugutsu.spec.camera;
 use kugutsu.spec.check_spec;
 use kugutsu.spec.dim;
+use kugutsu.spec.health;
 use kugutsu.spec.joint_range;
+use kugutsu.spec.light;
+use kugutsu.spec.limit;
 use kugutsu.spec.mat;
+use kugutsu.spec.modifier;
 use kugutsu.spec.new_spec;
 use kugutsu.spec.obj;
+use kugutsu.spec.output_file;
+use kugutsu.spec.point;
 use kugutsu.spec.prop;
 use kugutsu.spec.shape_key;
 use kugutsu.spec.silhouette;
 
 // 戻り値 0 = 全検査が通った。0 以外は最初に失敗した検査の番号。
-// 仕様（docs/spec-schema.md §3 の 1 体と同じ内容）を 1 件つくり、variant ごとに 1 か所だけ壊して、
+// 仕様（docs/spec-schema.md §3 を基にした例）を 1 件つくり、variant ごとに 1 か所だけ壊して、
 // 指摘が理由付きで出ること（正常系は指摘 0 件）を確かめる。
 
 fn build(v: Int) -> Spec
-  intent "variant 0 は正常な仕様。1 以上はその番号の箇所だけを壊した仕様を返す"
+  intent "0・24・35 は正常な仕様。他は 1 か所だけ壊した仕様を返す"
   requires none
   ensures none
   effects none
@@ -71,10 +77,14 @@ fn build(v: Int) -> Spec
   if v == 9 {
     h_nom = 0.005;
   }
-  dims.push(dim(&"height", h_nom, h_plus, h_minus));
-  dims.push(dim(&"head_height", 0.31, 0.01, 0.01));
+  let mut measure = "sole_to_head_top";
+  if v == 31 {
+    measure = "";
+  }
+  dims.push(dim(&"height", h_nom, h_plus, h_minus, &measure));
+  dims.push(dim(&"head_height", 0.31, 0.01, 0.01, &"chin_to_head_top"));
   if v == 25 {
-    dims.push(dim(&"height", 1.2, 0.05, 0.05));
+    dims.push(dim(&"height", 1.2, 0.05, 0.05, &"sole_to_head_top"));
   }
 
   let mut props = List.new();
@@ -90,10 +100,10 @@ fn build(v: Int) -> Spec
   if v == 11 {
     mat_to.push("ghost");
   }
-  materials.push(mat(&"skin", mat_to));
+  materials.push(mat(&"skin", mat_to, &"#f2d5c4", 2, true));
 
-  let mut breakage_ids = List.new();
-  breakage_ids.push("face");
+  let mut breakage = List.new();
+  breakage.push(limit(&"face", 0.005, 1.5));
 
   let mut shape_keys = List.new();
   let mut hi = 1.0;
@@ -130,7 +140,7 @@ fn build(v: Int) -> Spec
   if v == 15 {
     max_deg = -60;
   }
-  ranges.push(joint_range(&joint, -30, max_deg));
+  ranges.push(joint_range(&joint, -30, max_deg, &"yaw"));
 
   let mut rest_pose = "standing_arms_down";
   if v == 18 {
@@ -139,7 +149,7 @@ fn build(v: Int) -> Spec
 
   let mut cameras = List.new();
   if v != 4 {
-    cameras.push(camera(&"cam_front"));
+    cameras.push(camera(&"cam_front", point(0.0, 0.8, 3.0), point(0.0, 0.8, 0.0), 40.0));
   }
 
   let mut silhouettes = List.new();
@@ -162,7 +172,7 @@ fn build(v: Int) -> Spec
   if v == 22 {
     lic = "";
   }
-  assets.push(asset(&"front.png", &lic));
+  assets.push(asset(&"front.png", &lic, &"own_reference_sheet"));
 
   let mut publish = false;
   let mut approval = false;
@@ -174,6 +184,52 @@ fn build(v: Int) -> Spec
   }
 
   let mut sp = new_spec(&name, &version, &unit, &network);
+  if v != 30 {
+    sp.origin = "sole_center";
+  }
+  sp.axis_x = "right";
+  sp.axis_y = "up";
+  sp.axis_z = "front";
+  let mut reads = List.new();
+  reads.push("spec");
+  reads.push("assets");
+  sp.reads = reads;
+  let mut writes = List.new();
+  if v != 28 && v != 29 && v != 35 {
+    writes.push(output_file(&"out/", &"gltf"));
+  }
+  if v == 29 {
+    writes.push(output_file(&"out/", &"png"));
+    writes.push(output_file(&"other/", &"gltf"));
+  }
+  if v == 34 {
+    writes.push(output_file(&"other/", &""));
+  }
+  sp.writes = writes;
+  let mut requests = List.new();
+  if v != 35 {
+    requests.push(output_file(&"out/", &"gltf"));
+  }
+  sp.requested_writes = requests;
+  let mut object_targets = List.new();
+  if v == 32 {
+    object_targets.push("ghost");
+  } else {
+    object_targets.push("body");
+  }
+  let mut keep = List.new();
+  keep.push("hair");
+  let mut mods = List.new();
+  mods.push(modifier(&"mirror", object_targets, keep, &""));
+  sp.modifiers = mods;
+  let mut uv_max = 1.0;
+  if v == 33 {
+    uv_max = -1.0;
+  }
+  sp.health = Some(health(&"none", &"outward", 0.0, uv_max, &"none"));
+  let mut lights = List.new();
+  lights.push(light(&"point", point(1.0, 2.0, 3.0), 1.0));
+  sp.lights = lights;
   sp.objects = objects;
   sp.dims = dims;
   sp.props = props;
@@ -184,7 +240,7 @@ fn build(v: Int) -> Spec
   sp.rest_pose = rest_pose;
   sp.cameras = cameras;
   sp.silhouettes = silhouettes;
-  sp.breakage_ids = breakage_ids;
+  sp.breakage = breakage;
   sp.assets = assets;
   sp.publish = publish;
   sp.approval_boundary = approval;
@@ -269,6 +325,13 @@ fn expected(v: Int) -> String
     25 => "dup.id",
     26 => "missing.id",
     27 => "missing.range.joint",
+    28 => "effects.write.undeclared",
+    29 => "effects.write.undeclared",
+    30 => "missing.coordinates",
+    31 => "missing.measure",
+    32 => "ref.modifier.target",
+    33 => "range.uv",
+    34 => "missing.write",
     _ => "tol.silhouette",
   };
 }
@@ -286,9 +349,13 @@ pub fn main() -> Int
   if kugutsu_check(24).len() != 0 {
     return 2;
   }
-  // 壊した仕様は、壊した箇所に対応する指摘が理由付きで出る（1〜27。24 は正常）。番号 + 100 で失敗した variant を返す
+  // 書き出し要求がなければ宣言の一覧は空でもよい
+  if kugutsu_check(35).len() != 0 {
+    return 3;
+  }
+  // 壊した仕様は、壊した箇所に対応する指摘が理由付きで出る（1〜34。24 は正常）。番号 + 100 で失敗した variant を返す
   let mut v = 1;
-  while v <= 27 {
+  while v <= 34 {
     if v == 24 {
       v = v + 1;
     }

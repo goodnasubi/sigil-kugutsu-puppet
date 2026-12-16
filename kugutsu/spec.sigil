@@ -25,6 +25,7 @@ pub struct Dim {
   nominal: Float,
   tol_plus: Float,
   tol_minus: Float,
+  measure: String,
 }
 
 pub struct Prop {
@@ -39,6 +40,9 @@ pub struct Prop {
 pub struct Mat {
   id: String,
   applies_to: List<String>,
+  color: String,
+  toon_steps: Int,
+  outline: Bool,
 }
 
 pub struct ShapeKey {
@@ -59,10 +63,14 @@ pub struct JointRange {
   joint: String,
   min_deg: Int,
   max_deg: Int,
+  axis: String,
 }
 
 pub struct Camera {
   id: String,
+  position_m: Point,
+  look_at: Point,
+  fov_deg: Float,
 }
 
 pub struct Silhouette {
@@ -75,6 +83,7 @@ pub struct Silhouette {
 pub struct Asset {
   id: String,
   license: String,
+  source: String,
 }
 
 pub fn finding(code: &String, subject: &String, reason: &String) -> Finding
@@ -86,10 +95,59 @@ pub fn finding(code: &String, subject: &String, reason: &String) -> Finding
   return Finding { code: code.clone(), subject: subject.clone(), reason: reason.clone() };
 }
 
+pub struct Point {
+  x: Float,
+  y: Float,
+  z: Float,
+}
+
+pub struct Light {
+  kind: String,
+  position_m: Point,
+  intensity: Float,
+}
+
+pub struct Modifier {
+  kind: String,
+  object_targets: List<String>,
+  keep_asymmetric: List<String>,
+  parameters: String,
+}
+
+pub struct Health {
+  non_manifold: String,
+  normals: String,
+  uv_min: Float,
+  uv_max: Float,
+  uv_overlap: String,
+}
+
+pub struct Limit {
+  id: String,
+  penetration_max_m: Float,
+  stretch_max: Float,
+}
+
+pub struct Output {
+  dir: String,
+  format: String,
+}
+
 pub struct Spec {
   name: String,
   version: String,
   unit: String,
+  origin: String,
+  axis_x: String,
+  axis_y: String,
+  axis_z: String,
+  modifiers: List<Modifier>,
+  health: Option<Health>,
+  lights: List<Light>,
+  reads: List<String>,
+  writes: List<Output>,
+  // 静的検査の入力。許可する writes と、実際に要求する組を別に保持する。
+  requested_writes: List<Output>,
   objects: List<Obj>,
   dims: List<Dim>,
   props: List<Prop>,
@@ -100,7 +158,7 @@ pub struct Spec {
   rest_pose: String,
   cameras: List<Camera>,
   silhouettes: List<Silhouette>,
-  breakage_ids: List<String>,
+  breakage: List<Limit>,
   assets: List<Asset>,
   network: String,
   publish: Bool,
@@ -117,13 +175,13 @@ pub fn obj(id: &String, role: &String, parent: &String) -> Obj
   return Obj { id: id.clone(), role: role.clone(), parent: parent.clone() };
 }
 
-pub fn dim(id: &String, nominal: Float, tol_plus: Float, tol_minus: Float) -> Dim
+pub fn dim(id: &String, nominal: Float, tol_plus: Float, tol_minus: Float, measure: &String) -> Dim
   intent "寸法を作る"
   requires none
   ensures none
   effects none
 {
-  return Dim { id: id.clone(), nominal: nominal, tol_plus: tol_plus, tol_minus: tol_minus };
+  return Dim { id: id.clone(), nominal: nominal, tol_plus: tol_plus, tol_minus: tol_minus, measure: measure.clone() };
 }
 
 pub fn prop(id: &String, nominal: Float, tol_plus: Float, tol_minus: Float, numerator: &String, denominator: &String) -> Prop
@@ -135,13 +193,13 @@ pub fn prop(id: &String, nominal: Float, tol_plus: Float, tol_minus: Float, nume
   return Prop { id: id.clone(), nominal: nominal, tol_plus: tol_plus, tol_minus: tol_minus, numerator: numerator.clone(), denominator: denominator.clone() };
 }
 
-pub fn mat(id: &String, applies_to: List<String>) -> Mat
+pub fn mat(id: &String, applies_to: List<String>, color: &String, toon_steps: Int, outline: Bool) -> Mat
   intent "マテリアルを作る"
   requires none
   ensures none
   effects none
 {
-  return Mat { id: id.clone(), applies_to: applies_to };
+  return Mat { id: id.clone(), applies_to: applies_to, color: color.clone(), toon_steps: toon_steps, outline: outline };
 }
 
 pub fn shape_key(id: &String, target: &String, lo: Float, hi: Float, breakage_ref: &String) -> ShapeKey
@@ -162,22 +220,22 @@ pub fn bone(id: &String, parent: &String, joint: &String) -> Bone
   return Bone { id: id.clone(), parent: parent.clone(), joint: joint.clone() };
 }
 
-pub fn joint_range(joint: &String, min_deg: Int, max_deg: Int) -> JointRange
+pub fn joint_range(joint: &String, min_deg: Int, max_deg: Int, axis: &String) -> JointRange
   intent "関節の可動範囲を作る"
   requires none
   ensures none
   effects none
 {
-  return JointRange { joint: joint.clone(), min_deg: min_deg, max_deg: max_deg };
+  return JointRange { joint: joint.clone(), min_deg: min_deg, max_deg: max_deg, axis: axis.clone() };
 }
 
-pub fn camera(id: &String) -> Camera
+pub fn camera(id: &String, position_m: Point, look_at: Point, fov_deg: Float) -> Camera
   intent "カメラを作る"
   requires none
   ensures none
   effects none
 {
-  return Camera { id: id.clone() };
+  return Camera { id: id.clone(), position_m: position_m, look_at: look_at, fov_deg: fov_deg };
 }
 
 pub fn silhouette(view: &String, camera: &String, reference: &String, tol_m: Float) -> Silhouette
@@ -189,13 +247,67 @@ pub fn silhouette(view: &String, camera: &String, reference: &String, tol_m: Flo
   return Silhouette { view: view.clone(), camera: camera.clone(), reference: reference.clone(), tol_m: tol_m };
 }
 
-pub fn asset(id: &String, license: &String) -> Asset
+pub fn asset(id: &String, license: &String, source: &String) -> Asset
   intent "素材を作る"
   requires none
   ensures none
   effects none
 {
-  return Asset { id: id.clone(), license: license.clone() };
+  return Asset { id: id.clone(), license: license.clone(), source: source.clone() };
+}
+
+pub fn point(x: Float, y: Float, z: Float) -> Point
+  intent "座標（m）を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Point { x: x, y: y, z: z };
+}
+
+pub fn light(kind: &String, position_m: Point, intensity: Float) -> Light
+  intent "光源を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Light { kind: kind.clone(), position_m: position_m, intensity: intensity };
+}
+
+pub fn modifier(kind: &String, object_targets: List<String>, keep_asymmetric: List<String>, parameters: &String) -> Modifier
+  intent "メッシュの操作を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Modifier { kind: kind.clone(), object_targets: object_targets, keep_asymmetric: keep_asymmetric, parameters: parameters.clone() };
+}
+
+pub fn health(non_manifold: &String, normals: &String, uv_min: Float, uv_max: Float, uv_overlap: &String) -> Health
+  intent "メッシュの健全性基準を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Health { non_manifold: non_manifold.clone(), normals: normals.clone(), uv_min: uv_min, uv_max: uv_max, uv_overlap: uv_overlap.clone() };
+}
+
+pub fn limit(id: &String, penetration_max_m: Float, stretch_max: Float) -> Limit
+  intent "破綻条件を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Limit { id: id.clone(), penetration_max_m: penetration_max_m, stretch_max: stretch_max };
+}
+
+pub fn output_file(dir: &String, format: &String) -> Output
+  intent "書き出し先と形式の組を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Output { dir: dir.clone(), format: format.clone() };
 }
 
 pub fn new_spec(name: &String, version: &String, unit: &String, network: &String) -> Spec
@@ -204,7 +316,7 @@ pub fn new_spec(name: &String, version: &String, unit: &String, network: &String
   ensures none
   effects none
 {
-  return Spec { name: name.clone(), version: version.clone(), unit: unit.clone(), objects: List.new(), dims: List.new(), props: List.new(), materials: List.new(), shape_keys: List.new(), bones: List.new(), ranges: List.new(), rest_pose: "", cameras: List.new(), silhouettes: List.new(), breakage_ids: List.new(), assets: List.new(), network: network.clone(), publish: false, approval_boundary: false };
+  return Spec { name: name.clone(), version: version.clone(), unit: unit.clone(), origin: "", axis_x: "", axis_y: "", axis_z: "", modifiers: List.new(), health: None, lights: List.new(), reads: List.new(), writes: List.new(), requested_writes: List.new(), objects: List.new(), dims: List.new(), props: List.new(), materials: List.new(), shape_keys: List.new(), bones: List.new(), ranges: List.new(), rest_pose: "", cameras: List.new(), silhouettes: List.new(), breakage: List.new(), assets: List.new(), network: network.clone(), publish: false, approval_boundary: false };
 }
 
 fn add(out: &mut List<Finding>, code: &String, subject: &String, reason: &String)
@@ -273,6 +385,9 @@ fn check_required(s: &Spec, out: &mut List<Finding>)
   if s.version.byte_len() == 0 {
     add(&mut out, &"missing.version", &"version", &"仕様の版が無い");
   }
+  if s.origin.byte_len() == 0 || s.axis_x.byte_len() == 0 || s.axis_y.byte_len() == 0 || s.axis_z.byte_len() == 0 {
+    add(&mut out, &"missing.coordinates", &"coordinate_system", &"原点または軸方向が宣言されていない");
+  }
   if s.unit != "m" {
     add(&mut out, &"unit.not_meter", &"coordinate_system.unit", &"座標系の単位が m でない（単位の混在は弾く）");
   }
@@ -301,6 +416,9 @@ fn check_objects(s: &Spec, out: &mut List<Finding>)
   while i < s.objects.len() {
     match s.objects.get(i) {
       Some(o) => {
+        if o.role.byte_len() == 0 {
+          add(&mut out, &"missing.role", &o.id, &"役割が無い");
+        }
         if o.parent.byte_len() > 0 && !has(&ids, &o.parent) {
           add(&mut out, &"ref.object.parent", &o.id, &"親のオブジェクトが宣言されていない");
         }
@@ -347,6 +465,9 @@ fn check_dims(s: &Spec, out: &mut List<Finding>)
   while i < s.dims.len() {
     match s.dims.get(i) {
       Some(d) => {
+        if d.measure.byte_len() == 0 {
+          add(&mut out, &"missing.measure", &d.id, &"測定対象と基準点が無い");
+        }
         dim_ids.push(d.id.clone());
         if tol_bad(d.nominal, d.tol_plus, d.tol_minus) {
           add(&mut out, &"tol.contradiction", &d.id, &"許容差が負、または両側ゼロ（完全一致の要求は矛盾として弾く）");
@@ -392,9 +513,29 @@ fn check_materials_and_keys(s: &Spec, out: &mut List<Finding>)
 {
   let ids = object_ids(&s);
   let mut i = 0;
+  let mut breakage_ids = List.new();
+  let mut b = 0;
+  while b < s.breakage.len() {
+    match s.breakage.get(b) {
+      Some(x) => {
+        breakage_ids.push(x.id.clone());
+        if x.penetration_max_m < 0.0 || x.stretch_max < 0.0 {
+          add(&mut out, &"range.breakage", &x.id, &"破綻条件の上限が負");
+        }
+      }
+      None => {
+        return;
+      }
+    }
+    b = b + 1;
+  }
+  check_id_list(&"breakage", &breakage_ids, true, &mut out);
   while i < s.materials.len() {
     match s.materials.get(i) {
       Some(m) => {
+        if m.applies_to.len() == 0 || m.color.byte_len() == 0 || m.toon_steps <= 0 {
+          add(&mut out, &"invalid.material", &m.id, &"適用先・色・正の陰影段数が必要");
+        }
         let mut j = 0;
         while j < m.applies_to.len() {
           match m.applies_to.get(j) {
@@ -426,7 +567,7 @@ fn check_materials_and_keys(s: &Spec, out: &mut List<Finding>)
         if sk.lo > sk.hi {
           add(&mut out, &"range.shape_key", &sk.id, &"値の範囲の下限が上限を超えている");
         }
-        if sk.breakage_ref.byte_len() > 0 && !has(&s.breakage_ids, &sk.breakage_ref) {
+        if sk.breakage_ref.byte_len() > 0 && !has(&breakage_ids, &sk.breakage_ref) {
           add(&mut out, &"ref.shape_key.breakage", &sk.id, &"参照する破綻条件が宣言されていない");
         }
       }
@@ -491,6 +632,9 @@ fn check_rig(s: &Spec, out: &mut List<Finding>)
   while k < s.ranges.len() {
     match s.ranges.get(k) {
       Some(r) => {
+        if r.axis.byte_len() == 0 {
+          add(&mut out, &"missing.axis", &r.joint, &"可動範囲の軸が無い");
+        }
         if !has(&joints, &r.joint) {
           add(&mut out, &"ref.range.joint", &r.joint, &"可動範囲の関節が骨格で定義されていない");
         }
@@ -546,6 +690,9 @@ fn check_silhouettes(s: &Spec, out: &mut List<Finding>)
   while i < s.cameras.len() {
     match s.cameras.get(i) {
       Some(c) => {
+        if c.fov_deg <= 0.0 || c.fov_deg >= 180.0 {
+          add(&mut out, &"range.fov", &c.id, &"画角が 0 度以下または 180 度以上");
+        }
         cams.push(c.id.clone());
       }
       None => {
@@ -559,6 +706,9 @@ fn check_silhouettes(s: &Spec, out: &mut List<Finding>)
   while a < s.assets.len() {
     match s.assets.get(a) {
       Some(x) => {
+        if x.source.byte_len() == 0 {
+          add(&mut out, &"missing.source", &x.id, &"素材の出所が無い");
+        }
         assets.push(x.id.clone());
       }
       None => {
@@ -567,6 +717,7 @@ fn check_silhouettes(s: &Spec, out: &mut List<Finding>)
     }
     a = a + 1;
   }
+  check_id_list(&"assets", &assets, true, &mut out);
   let mut k = 0;
   while k < s.silhouettes.len() {
     match s.silhouettes.get(k) {
@@ -589,12 +740,123 @@ fn check_silhouettes(s: &Spec, out: &mut List<Finding>)
   }
 }
 
-fn check_effects(s: &Spec, out: &mut List<Finding>)
-  intent "公開の書き出しに人間の承認境界が無い、権利が未宣言の素材を含むまま公開する、を指摘する"
+fn check_mesh(s: &Spec, out: &mut List<Finding>)
+  intent "メッシュ操作の対象と非対称を保つ部位、UV の範囲を検査する"
   requires none
   ensures none
   effects none
 {
+  match s.health {
+    Some(h) => {
+      if h.uv_min > h.uv_max {
+        add(&mut out, &"range.uv", &"mesh.health", &"UV の下限が上限を超えている");
+      }
+    }
+    None => {}
+  }
+  let ids = object_ids(&s);
+  let mut i = 0;
+  while i < s.modifiers.len() {
+    match s.modifiers.get(i) {
+      Some(m) => {
+        if m.kind.byte_len() == 0 || m.object_targets.len() == 0 {
+          add(&mut out, &"missing.modifier", &"mesh.modifiers", &"操作の種類または対象が無い");
+        }
+        let mut j = 0;
+        while j < m.object_targets.len() {
+          match m.object_targets.get(j) {
+            Some(t) => {
+              if !has(&ids, &t) {
+                add(&mut out, &"ref.modifier.target", &t, &"操作対象のオブジェクトが無い");
+              }
+            }
+            None => {
+              return;
+            }
+          }
+          j = j + 1;
+        }
+        let mut k = 0;
+        while k < m.keep_asymmetric.len() {
+          match m.keep_asymmetric.get(k) {
+            Some(t) => {
+              if !has(&ids, &t) || has(&m.object_targets, &t) {
+                add(&mut out, &"invalid.asymmetric", &t, &"非対称を保つ部位が未宣言または対称化の対象と重複している");
+              }
+            }
+            None => {
+              return;
+            }
+          }
+          k = k + 1;
+        }
+      }
+      None => {
+        return;
+      }
+    }
+    i = i + 1;
+  }
+}
+
+fn permits_write(s: &Spec, w: &Output) -> Bool
+  intent "要求したフォルダと形式が同じ宣言にあるかを調べる"
+  requires none
+  ensures none
+  effects none
+{
+  let mut i = 0;
+  while i < s.writes.len() {
+    match s.writes.get(i) {
+      Some(d) => {
+        if d.dir == w.dir && d.format == w.format {
+          return true;
+        }
+      }
+      None => {
+        return false;
+      }
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn check_effects(s: &Spec, out: &mut List<Finding>)
+  intent "効果の宣言漏れ、公開の書き出しに人間の承認境界が無い、権利が未宣言の素材を含むまま公開する、を指摘する"
+  requires none
+  ensures none
+  effects none
+{
+  check_id_list(&"effects.reads", &s.reads, false, &mut out);
+  let mut j = 0;
+  while j < s.writes.len() {
+    match s.writes.get(j) {
+      Some(d) => {
+        if d.dir.byte_len() == 0 || d.format.byte_len() == 0 {
+          add(&mut out, &"missing.write", &"effects.writes", &"書き出し先または形式が無い");
+        }
+      }
+      None => {
+        return;
+      }
+    }
+    j = j + 1;
+  }
+  let mut k = 0;
+  while k < s.requested_writes.len() {
+    match s.requested_writes.get(k) {
+      Some(w) => {
+        if !permits_write(&s, &w) {
+          add(&mut out, &"effects.write.undeclared", &w.dir, &"書き出し先と形式の組が effects.writes に無い");
+        }
+      }
+      None => {
+        return;
+      }
+    }
+    k = k + 1;
+  }
   if s.publish {
     if !s.approval_boundary {
       add(&mut out, &"effects.publish.no_approval", &"effects.publish", &"販売・公開への書き出しに人間の承認境界が無い（ADR 0001 決定 8）");
@@ -716,6 +978,7 @@ pub fn check_spec(s: &Spec) -> List<Finding>
   let mut out = List.new();
   check_required(&s, &mut out);
   check_ids(&s, &mut out);
+  check_mesh(&s, &mut out);
   check_objects(&s, &mut out);
   check_dims(&s, &mut out);
   check_materials_and_keys(&s, &mut out);
