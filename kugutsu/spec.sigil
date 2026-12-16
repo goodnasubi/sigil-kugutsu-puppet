@@ -799,6 +799,54 @@ fn check_mesh(s: &Spec, out: &mut List<Finding>)
   }
 }
 
+fn has_dotdot(s: &String) -> Bool
+  intent "対象が親ディレクトリへ抜ける .. を含むか"
+  requires none
+  ensures none
+  effects none
+{
+  let b = s.as_bytes();
+  let mut i = 0;
+  while i + 1 < b.byte_len() {
+    if b.get(i).unwrap_or(0) == 46 && b.get(i + 1).unwrap_or(0) == 46 {
+      return true;
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn is_absolute(s: &String) -> Bool
+  intent "対象が絶対パス（先頭が / か \\、または X: のドライブ指定）か"
+  requires none
+  ensures none
+  effects none
+{
+  let b = s.as_bytes();
+  let first = b.get(0).unwrap_or(0);
+  if first == 47 || first == 92 {
+    return true;
+  }
+  return b.get(1).unwrap_or(0) == 58;
+}
+
+pub fn check_effect_path(target: &String, out: &mut List<Finding>) -> Bool
+  intent "段 1a・1b 共通で、効果の対象に .. や絶対パスがあれば指摘して false を返す"
+  requires none
+  ensures none
+  effects none
+{
+  if has_dotdot(&target) {
+    out.push(finding(&"effects.path.escape", &target, &"対象に .. を含む（宣言した範囲の外へ抜ける可能性があるので弾く）"));
+    return false;
+  }
+  if is_absolute(&target) {
+    out.push(finding(&"effects.path.absolute", &target, &"対象が絶対パス（宣言と一致しても、素材・指定フォルダの外を指せるので弾く）"));
+    return false;
+  }
+  return true;
+}
+
 fn permits_write(s: &Spec, w: &Output) -> Bool
   intent "要求したフォルダと形式が同じ宣言にあるかを調べる"
   requires none
@@ -847,7 +895,7 @@ fn check_effects(s: &Spec, out: &mut List<Finding>)
   while k < s.requested_writes.len() {
     match s.requested_writes.get(k) {
       Some(w) => {
-        if !permits_write(&s, &w) {
+        if check_effect_path(&w.dir, &mut out) && !permits_write(&s, &w) {
           add(&mut out, &"effects.write.undeclared", &w.dir, &"書き出し先と形式の組が effects.writes に無い");
         }
       }

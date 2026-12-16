@@ -194,9 +194,20 @@ fn build(v: Int) -> Spec
   reads.push("spec");
   reads.push("assets");
   sp.reads = reads;
+  // 宣言と要求が一致していても、親ディレクトリ参照と絶対パスは拒否する。
+  let mut dir = "out/";
+  if v == 36 {
+    dir = "../outside/";
+  }
+  if v == 37 {
+    dir = "/outside/";
+  }
+  if v == 38 {
+    dir = "C:/outside/";
+  }
   let mut writes = List.new();
   if v != 28 && v != 29 && v != 35 {
-    writes.push(output_file(&"out/", &"gltf"));
+    writes.push(output_file(&dir, &"gltf"));
   }
   if v == 29 {
     writes.push(output_file(&"out/", &"png"));
@@ -208,7 +219,7 @@ fn build(v: Int) -> Spec
   sp.writes = writes;
   let mut requests = List.new();
   if v != 35 {
-    requests.push(output_file(&"out/", &"gltf"));
+    requests.push(output_file(&dir, &"gltf"));
   }
   sp.requested_writes = requests;
   let mut object_targets = List.new();
@@ -332,6 +343,9 @@ fn expected(v: Int) -> String
     32 => "ref.modifier.target",
     33 => "range.uv",
     34 => "missing.write",
+    36 => "effects.path.escape",
+    37 => "effects.path.absolute",
+    38 => "effects.path.absolute",
     _ => "tol.silhouette",
   };
 }
@@ -353,10 +367,10 @@ pub fn main() -> Int
   if kugutsu_check(35).len() != 0 {
     return 3;
   }
-  // 壊した仕様は、壊した箇所に対応する指摘が理由付きで出る（1〜34。24 は正常）。番号 + 100 で失敗した variant を返す
+  // 壊した仕様は、壊した箇所に対応する指摘が理由付きで出る（1〜38。24・35 は正常）。番号 + 100 で失敗した variant を返す
   let mut v = 1;
-  while v <= 34 {
-    if v == 24 {
+  while v <= 38 {
+    if v == 24 || v == 35 {
       v = v + 1;
     }
     let found = kugutsu_check(v);

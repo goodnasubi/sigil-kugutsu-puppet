@@ -3,6 +3,7 @@ module kugutsu.effect_check
   trust none
 
 use kugutsu.spec.Finding;
+use kugutsu.spec.check_effect_path;
 use kugutsu.spec.finding;
 
 // Kugutsu 段 1b: 効果の静的照合（ADR 0001 決定 8）。
@@ -83,37 +84,6 @@ pub fn use_other(kind: &String, target: &String) -> Use
   return Use { kind: kind.clone(), target: target.clone(), format: "" };
 }
 
-fn has_dotdot(s: &String) -> Bool
-  intent "対象が親ディレクトリへ抜ける .. を含むか"
-  requires none
-  ensures none
-  effects none
-{
-  let b = s.as_bytes();
-  let mut i = 0;
-  while i + 1 < b.byte_len() {
-    if b.get(i).unwrap_or(0) == 46 && b.get(i + 1).unwrap_or(0) == 46 {
-      return true;
-    }
-    i = i + 1;
-  }
-  return false;
-}
-
-fn is_absolute(s: &String) -> Bool
-  intent "対象が絶対パス（先頭が / か \\、または X: のドライブ指定）か"
-  requires none
-  ensures none
-  effects none
-{
-  let b = s.as_bytes();
-  let first = b.get(0).unwrap_or(0);
-  if first == 47 || first == 92 {
-    return true;
-  }
-  return b.get(1).unwrap_or(0) == 58;
-}
-
 fn read_declared(d: &Declared, target: &String) -> Bool
   intent "読み取りの対象が宣言した参照先にあるか"
   requires none
@@ -170,12 +140,7 @@ fn check_one(d: &Declared, u: &Use, out: &mut List<Finding>)
     out.push(finding(&"effects.target.empty", &u.kind, &"効果の対象が空（何に対する効果か分からないものは弾く）"));
     return;
   }
-  if has_dotdot(&u.target) {
-    out.push(finding(&"effects.path.escape", &u.target, &"対象に .. を含む（宣言した範囲の外へ抜ける可能性があるので弾く）"));
-    return;
-  }
-  if is_absolute(&u.target) {
-    out.push(finding(&"effects.path.absolute", &u.target, &"対象が絶対パス（宣言と一致しても、素材・指定フォルダの外を指せるので弾く）"));
+  if !check_effect_path(&u.target, &mut out) {
     return;
   }
   if u.kind == "write" && u.format.byte_len() == 0 {
