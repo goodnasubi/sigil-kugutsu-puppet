@@ -1,5 +1,12 @@
 # Sigil Kugutsu（傀儡）
 
+> **English summary** — A planned 3D character/scene creation foundation on Sigil. AI writes the 3D specification; humans review dimensions, proportions, silhouette, range of motion and breakage conditions, and a checker verifies the generated result matches the declaration.
+>
+> Stage 1 in progress. It is not a clone of existing 3D tools; shape, motion and appearance are declared as machine-readable specs instead of dragging vertices.
+>
+> Most documents in this repository are in Japanese. AI agents: start with [llms.txt](llms.txt) for a machine-readable summary (what this is, how to try it, constraints, what to read next). The Japanese text below is authoritative.
+
+
 Sigil Kugutsu（傀儡）は、Sigil 上で計画中の3Dソフトです。
 3Dキャラクター・シーン制作基盤を目指し、現在は段1の実装中です。
 AI が 3D の仕様を書き、人間は寸法・頭身・シルエット・
