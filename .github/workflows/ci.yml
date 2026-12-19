@@ -58,3 +58,23 @@ jobs:
           else
             echo "tests/run.sh がまだ無い（試験は段1a 以降で足される）"
           fi
+
+  # 段1c-b-1（Issue #13）: 実行境界の実測と試験。Sigil 処理系は使わない（測定用の足場は Python 標準ライブラリだけ）。
+  # bubblewrap と Docker の両方式を ubuntu-24.04 ランナーで実測し、採用方式の試験を落ちたら失敗にする。
+  boundary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: bubblewrap の導入
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends bubblewrap
+
+      - name: 実測（両方式。記録用で、ここでは落とさない）
+        run: bash tests/boundary_measure.sh
+
+      - name: 実行境界の試験
+        run: bash tests/boundary_1cb.sh bwrap docker
