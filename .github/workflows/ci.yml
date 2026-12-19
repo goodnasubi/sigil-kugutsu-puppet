@@ -83,3 +83,28 @@ jobs:
 
       - name: bubblewrap が動かない環境で起動しないことの試験
         run: bash tests/boundary_1cb.sh bwrap-unavailable
+
+  # 段1c-b-2（Issue #16）: Docker 隔離内で Blender 本体（版固定）を起動し、
+  # 宣言内の描画・書き出しと、Blender 自身の宣言外読み取り・書き込み・通信の失敗を実測する。
+  # Blender は公式 tarball を取得してハッシュ照合する（再配布しない）。取得物はキャッシュする。
+  blender-boundary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Blender の実行時ライブラリ（隔離内へはホストの /usr を読み取り専用で見せる）
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libgl1 libegl1 libopengl0 libx11-6 libxrender1 libxfixes3 libxi6 \
+            libxkbcommon0 libsm6 libice6 libxext6 libxcb1
+
+      - uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: ~/.cache/kugutsu-blender
+          key: kugutsu-blender-${{ hashFiles('tools/boundary/blender-pin.json') }}
+
+      - name: Docker 隔離内で Blender 本体を起動する試験
+        run: python3 tests/blender_boundary_1cb2.py --method docker
