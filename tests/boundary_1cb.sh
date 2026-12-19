@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Kugutsu 段1c-b-1: 実行境界プローブの試験（ADR 0001 決定 8）。
-# 使い方: tests/boundary_1cb.sh [bwrap] [docker]（引数なしなら両方式。リポジトリの根で実行。root でない利用者で走らせる）
+# 使い方: tests/boundary_1cb.sh [docker] [bwrap] [bwrap-unavailable]（引数なしなら docker と bwrap。リポジトリの根で実行。root 以外で）
+#   bwrap-unavailable: bwrap が動かない環境（ubuntu-24.04 ランナーの AppArmor によるユーザー名前空間の制限）で、
+#   正常な設定でも起動を拒否する（実行不能）ことだけを確かめる。採用方式は Docker（docs/boundary-probe-1cb.md）。
 # 各方式について次を確かめる:
 #   1. 正常: 宣言内の読み書きが成功し、宣言外の読み取り・書き込み・通信が拒否され、対照（隔離なし）では通信先に届き、
 #      ダミーバックエンドが起動する。
@@ -86,6 +88,10 @@ PY
 
 for m in "${methods[@]}"; do
   echo "== $m"
+  if [ "$m" = bwrap-unavailable ]; then
+    run_case bwrap unavailable "bwrap が動かない環境では、正常な設定でも起動しない" --net none
+    continue
+  fi
   run_case "$m" launched "正常（宣言外は拒否、宣言内は成功、ダミーバックエンドが起動）" --net none
   run_case "$m" not_enforced:tcp_ "通信の隔離を外すと拒否" --net none --test-weaken net
   run_case "$m" not_enforced:read_undeclared_sibling "参照先の親フォルダごと見せると拒否" --net none --test-weaken read
