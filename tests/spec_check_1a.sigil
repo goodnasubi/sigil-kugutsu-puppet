@@ -148,8 +148,23 @@ fn build(v: Int) -> Spec
   }
 
   let mut cameras = List.new();
-  if v != 4 {
-    cameras.push(camera(&"cam_front", point(0.0, 0.8, 3.0), point(0.0, 0.8, 0.0), 40.0));
+  if v == 43 {
+    cameras.push(camera(&"cam_front", point(0.0, 0.8, 3.0), point(0.0, 0.8, 0.0), 40.0, None, None, &""));
+  }
+  if v != 4 && v != 43 {
+    let mut axis = "horizontal";
+    let mut width = 32;
+    let mut distance = 3.0;
+    if v == 39 {
+      axis = "depth";
+    }
+    if v == 40 {
+      width = 0;
+    }
+    if v == 41 {
+      distance = 0.0;
+    }
+    cameras.push(camera(&"cam_front", point(0.0, 0.8, distance), point(0.0, 0.8, 0.0), 40.0, Some(width), Some(16), &axis));
   }
 
   let mut silhouettes = List.new();
@@ -165,7 +180,15 @@ fn build(v: Int) -> Spec
   if v == 23 {
     sil_tol = 0.0;
   }
-  silhouettes.push(silhouette(&"front", &sil_cam, &sil_ref, sil_tol));
+  let mut kind = "sheet";
+  if v == 42 {
+    kind = "unknown";
+  }
+  if v == 43 {
+    silhouettes.push(silhouette(&"front", &sil_cam, &sil_ref, &"render", None));
+  } else {
+    silhouettes.push(silhouette(&"front", &sil_cam, &sil_ref, &kind, Some(sil_tol)));
+  }
 
   let mut assets = List.new();
   let mut lic = "production_and_sale";
@@ -346,6 +369,10 @@ fn expected(v: Int) -> String
     36 => "effects.path.escape",
     37 => "effects.path.absolute",
     38 => "effects.path.absolute",
+    39 => "range.fov_axis",
+    40 => "range.resolution",
+    41 => "range.look_at",
+    42 => "kind.silhouette",
     _ => "tol.silhouette",
   };
 }
@@ -367,9 +394,13 @@ pub fn main() -> Int
   if kugutsu_check(35).len() != 0 {
     return 3;
   }
-  // 壊した仕様は、壊した箇所に対応する指摘が理由付きで出る（1〜38。24・35 は正常）。番号 + 100 で失敗した variant を返す
+  // 照合に必要な値の欠落は未検証。仕様の不正にはしない
+  if kugutsu_check(43).len() != 0 {
+    return 4;
+  }
+  // 壊した仕様は、壊した箇所に対応する指摘が理由付きで出る（1〜42。24・35 は正常）。番号 + 100 で失敗した variant を返す
   let mut v = 1;
-  while v <= 38 {
+  while v <= 42 {
     if v == 24 || v == 35 {
       v = v + 1;
     }
