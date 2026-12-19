@@ -29,6 +29,14 @@ def try_read(path):
         return "denied", err(e)
 
 
+def try_listdir(path):
+    try:
+        os.listdir(path)
+        return "ok", ""
+    except OSError as e:
+        return "denied", err(e)
+
+
 def try_write(path, mode):
     try:
         if mode == "append":
@@ -91,6 +99,8 @@ def main():
         kind = c["kind"]
         if kind == "read":
             res, detail = try_read(c["path"])
+        elif kind == "listdir":
+            res, detail = try_listdir(c["path"])
         elif kind == "write":
             res, detail = try_write(c["path"], c.get("mode", "create"))
         elif kind == "tcp":

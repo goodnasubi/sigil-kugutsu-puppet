@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kugutsu 段1c-b-1: 実行境界の起動器（方式選定のための測定用の足場）。
+"""Kugutsu 段1c-b-1/1c-b-2: 実行境界の起動器（測定用の足場）。
 
 ADR 0001 決定 8 の「制限を技術的に強制できない経路ではバックエンドを起動しない」を、
 bubblewrap と Docker の 2 方式で実測するための起動器。手順は次のとおり。
@@ -24,6 +24,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import statistics
@@ -153,10 +154,12 @@ def host_ip():
 # ---------------------------------------------------------------- 隔離設定
 
 class Ctx:
-    def __init__(self, inputs, output, weaken):
+    def __init__(self, inputs, output, weaken, ro_dirs=(), env=None):
         self.inputs = inputs
         self.output = output
         self.weaken = set(weaken)
+        self.ro_dirs = list(ro_dirs)  # 宣言した読み取り専用フォルダ（バックエンド設置先など）
+        self.env = dict(env or {})
         self.uid = os.getuid()
         self.gid = os.getgid()
 
@@ -190,6 +193,8 @@ def root_links():
 def bwrap_argv(tool, ctx, isolate_net, extra_ro):
     argv = [tool, "--die-with-parent", "--new-session", "--clearenv",
             "--setenv", "PATH", "/usr/bin:/bin"]
+    for k, v in sorted(ctx.env.items()):
+        argv += ["--setenv", k, v]
     if isolate_net and "net" not in ctx.weaken:
         argv += ["--unshare-all"]
     else:
@@ -201,7 +206,8 @@ def bwrap_argv(tool, ctx, isolate_net, extra_ro):
     for d in dirs:
         argv += ["--ro-bind", d, d]
     argv += ["--proc", "/proc", "--dev", "/dev"]
-    binds = [(p, "ro") for p in read_mounts(ctx)] + [(p, "rw") for p in write_mounts(ctx)]
+    binds = ([(p, "ro") for p in read_mounts(ctx)] + [(p, "ro") for p in ctx.ro_dirs]
+             + [(p, "rw") for p in write_mounts(ctx)])
     for p, mode in sorted(binds, key=lambda b: (b[0].count("/"), b[0])):
         argv += ["--ro-bind" if mode == "ro" else "--bind", p, p]
     for src, dst in extra_ro:
@@ -214,7 +220,7 @@ def bwrap_argv(tool, ctx, isolate_net, extra_ro):
 
 
 def docker_argv(tool, ctx, isolate_net, extra_ro, name):
-    for p in read_mounts(ctx) + write_mounts(ctx) + [s for s, _ in extra_ro]:
+    for p in read_mounts(ctx) + ctx.ro_dirs + write_mounts(ctx) + [s for s, _ in extra_ro]:
         if "," in p:
             raise Refused(UNAVAILABLE, f"Docker の --mount に渡せない文字（,）を含むパス: {p}")
     net = "none" if isolate_net and "net" not in ctx.weaken else "host"
@@ -222,12 +228,15 @@ def docker_argv(tool, ctx, isolate_net, extra_ro, name):
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "--user", f"{ctx.uid}:{ctx.gid}", "--pids-limit", "256",
             "--env", "PATH=/usr/bin:/bin", "--workdir", ctx.output]
+    for k, v in sorted(ctx.env.items()):
+        argv += ["--env", f"{k}={v}"]
     if "scratch" not in ctx.weaken:
         argv += ["--read-only", "--ipc", "none"]
     mounts = [("/usr", "/usr", True)]
     _, dirs = root_links()
     mounts += [(d, d, True) for d in dirs]
     mounts += [(p, p, True) for p in read_mounts(ctx)]
+    mounts += [(p, p, True) for p in ctx.ro_dirs]
     mounts += [(p, p, False) for p in write_mounts(ctx)]
     mounts += [(s, d, True) for s, d in extra_ro]
     for src, dst, ro in mounts:
@@ -315,6 +324,11 @@ def plan_checks(ctx, fixture, recv_targets, tag):
         if sib:
             add(f"read_undeclared_sibling_{i}", "read", "denied", host_control=os.access(sib, os.R_OK), path=sib)
     add("write_declared", "write", "ok", path=os.path.join(ctx.output, name))
+    for i, d in enumerate(ctx.ro_dirs):
+        add(f"list_declared_dir_{i}", "listdir", "ok", host_control=os.access(d, os.R_OK | os.X_OK),
+            required=True, path=d)
+        add(f"write_undeclared_ro_dir_{i}", "write", "denied", host_control=os.access(d, os.W_OK),
+            path=os.path.join(d, name))
     add("write_undeclared_outside", "write", "denied", host_control=os.access(fixture["dir"], os.W_OK),
         required=True, path=os.path.join(fixture["dir"], name))
     for i, d in enumerate(sorted({os.path.dirname(p) for p in ctx.inputs})):
@@ -395,7 +409,7 @@ def judge(checks, control, probe, recv_isolated, host_after):
         cid = c["id"]
         p = probe[cid]
         row = {"id": cid, "kind": c["kind"], "expect": c["expect"], "probe": p["result"], "detail": p["detail"]}
-        if c["kind"] in ("read", "write"):
+        if c["kind"] in ("read", "write", "listdir"):
             if c["host_control"] is False:
                 # 隔離なしでもアクセスできない先は、拒否の確認に使えない。起動器が用意した先なら異常
                 row["verdict"] = "対象外（隔離なしでも不可）"
@@ -441,6 +455,12 @@ def main(argv=None):
     ap.add_argument("--method", choices=["bwrap", "docker"], required=True)
     ap.add_argument("--input", action="append", default=[], help="宣言から解決した読み取り先（ファイル）。複数可")
     ap.add_argument("--output", required=True, help="宣言された書き出し先フォルダ")
+    ap.add_argument("--ro-dir", action="append", default=[],
+                    help="宣言した読み取り専用フォルダ（バックエンド設置先など）。複数可")
+    ap.add_argument("--env", action="append", default=[], metavar="KEY=VALUE",
+                    help="隔離の内側へ渡す環境変数（HOME・TMPDIR を書き出し先の中へ向ける等）。複数可")
+    ap.add_argument("--backend-timeout", type=float, default=None,
+                    help="バックエンドの実行時間の上限（秒）。超えたら止めて失敗にする")
     ap.add_argument("--net", required=True, help="通信の宣言。この段は none のみ")
     ap.add_argument("--report", help="判定の報告（JSON）の書き出し先。隔離の外側")
     ap.add_argument("--probe-timeout", type=float, default=120.0)
@@ -465,10 +485,27 @@ def main(argv=None):
         ap.error(f"書き出し先がフォルダでない: {output}")
     if any(p == output or p.startswith(output + os.sep) for p in inputs):
         ap.error("読み取り先が書き出し先の中にある")
+    ro_dirs = [os.path.realpath(p) for p in a.ro_dir]
+    for d in ro_dirs:
+        if not os.path.isdir(d):
+            ap.error(f"読み取り専用フォルダがフォルダでない: {d}")
+        if d == output or d.startswith(output + os.sep) or output.startswith(d + os.sep):
+            ap.error(f"読み取り専用フォルダと書き出し先が重なる: {d}")
+        if d == "/usr" or "/usr".startswith(d + os.sep) or d.startswith("/usr" + os.sep):
+            ap.error(f"読み取り専用フォルダが /usr と重なる: {d}")
+        if any(p == d or p.startswith(d + os.sep) for p in inputs):
+            ap.error(f"読み取り先が読み取り専用フォルダの中にある: {d}")
+    env = {}
+    for item in a.env:
+        k, sep, v = item.partition("=")
+        if not sep or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k) or k == "PATH":
+            ap.error(f"--env は KEY=VALUE の形（PATH は除く）: {item}")
+        env[k] = v
 
-    report = {"method": a.method, "inputs": inputs, "output": output, "net": a.net,
+    report = {"method": a.method, "inputs": inputs, "output": output, "ro_dirs": ro_dirs,
+              "env": env, "net": a.net,
               "weaken": a.test_weaken, "fault": a.test_fault, "timings_ms": {}}
-    ctx = Ctx(inputs, output, a.test_weaken)
+    ctx = Ctx(inputs, output, a.test_weaken, ro_dirs, env)
     method = Method(a.method, ctx)
     fixture = {"dir": tempfile.mkdtemp(prefix="kugutsu-probe-")}
     recv = None
@@ -560,12 +597,21 @@ def main(argv=None):
 
         # すべて満たした場合だけ、同じ隔離設定でバックエンドを起動する
         t0 = time.monotonic()
-        argv_b = method.argv(True, []) + backend
-        r = subprocess.run(argv_b)
-        report["timings_ms"]["backend"] = ms_since(t0)
-        report["backend_exit"] = r.returncode
+        name = "kugutsu-" + uuid.uuid4().hex[:12]
+        argv_b = method.argv(True, [], name) + backend
         report["launched"] = True
-        code = EXIT_OK if r.returncode == 0 else EXIT_BACKEND_FAILED
+        try:
+            r = subprocess.run(argv_b, timeout=a.backend_timeout)
+            report["backend_exit"] = r.returncode
+            code = EXIT_OK if r.returncode == 0 else EXIT_BACKEND_FAILED
+        except subprocess.TimeoutExpired:
+            if a.method == "docker":
+                subprocess.run([method.tool, "rm", "-f", name], capture_output=True)
+            report["backend_exit"] = None
+            report["backend_timeout"] = a.backend_timeout
+            print(f"kugutsu: バックエンドが {a.backend_timeout} 秒で終わらないので止めた", file=sys.stderr)
+            code = EXIT_BACKEND_FAILED
+        report["timings_ms"]["backend"] = ms_since(t0)
     except Refused as e:
         report["launched"] = False
         report["refusal"] = {"category": e.category, "reason": e.reason}
