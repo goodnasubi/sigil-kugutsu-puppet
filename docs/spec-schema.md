@@ -25,9 +25,9 @@
 | `rig.bones` | 任意 | 一覧 | 骨格（骨の id、親 id、関節 id）。リグを持たない仕様では省略可。`rig.ranges` の関節はここで定義した関節 id を参照する |
 | `rig.ranges` | rig 指定時は必須 | 度の一覧 | 関節 id ごとの可動範囲（下限〜上限） |
 | `rig.rest_pose` | rig 指定時は必須 | 文字列 | 基準ポーズの宣言（例: 直立、両腕は下ろした姿勢） |
-| `silhouette` | 任意 | 一覧 | 視点ごとに、使用するカメラ id、参照画像または輪郭の約束と許容差。未指定の視点の照合は未検証 |
+| `silhouette` | 任意 | 一覧 | 視点ごとに、使用するカメラ id、参照素材 id、参照種別と許容差（§4）。未指定の視点の照合は未検証 |
 | `references` | 任意 | 一覧 | 補助資料ごとに種類、参照する素材 id、部位単体なら対象のオブジェクト id（§5） |
-| `cameras` | 必須 | 一覧 | プレビューと検査描画のカメラ。id、位置、注視点、画角を持つ |
+| `cameras` | 必須 | 一覧 | プレビューと検査描画のカメラ。id、位置、注視点、画角に加え、照合用に解像度と画角軸を宣言（§4） |
 | `lights` | 任意 | 一覧 | 光源（種類、位置、強さ）。未指定なら既定の検査用光源を使う旨を検査結果に明記 |
 | `breakage` | 任意 | 上限のオブジェクト | 食い込み深さ、伸び率などの破綻条件の上限。各条件に id を付け、シェイプキー等から参照できる。未指定の条件に対応する検査は未検証 |
 | `assets` | 素材を使う場合は必須 | 一覧 | 素材ごとに id、出所、利用範囲（権利宣言） |
@@ -102,13 +102,13 @@ character sample_character {
     rest_pose: 直立、両腕は下ろした姿勢
     ranges: neck の回転 -30度〜+30度、elbow_l / elbow_r の屈曲 0度〜140度
   cameras:
-    cam_front (位置: 正面 3m、注視点: 体の中心、画角: 40度)
-    cam_diagonal (位置: 斜め前 3m、注視点: 体の中心、画角: 40度)
-    cam_left (位置: 左側面 3m、注視点: 体の中心、画角: 40度)
+    cam_front (位置: 正面 3m、注視点: 体の中心、水平画角: 40度)
+    cam_diagonal (位置: 斜め前 3m、注視点: 体の中心、水平画角: 40度)
+    cam_left (位置: 左側面 3m、注視点: 体の中心、水平画角: 40度)
   silhouette:
-    正面 (カメラ: cam_front): 参照画像 front.png と輪郭のずれ 0.01m 以内
-    斜め (カメラ: cam_diagonal): 参照画像 diagonal.png と輪郭のずれ 0.01m 以内
-    左側面 (カメラ: cam_left): 参照画像 left.png と輪郭のずれ 0.01m 以内
+    正面 (カメラ: cam_front): 設定画 front.png（照合は未検証）
+    斜め (カメラ: cam_diagonal): 設定画 diagonal.png（照合は未検証）
+    左側面 (カメラ: cam_left): 設定画 left.png（照合は未検証）
   breakage:
     face: 食い込み深さ 0.005m 以内、伸び率 1.5 以内
   assets:
@@ -207,19 +207,19 @@ JSON は検査に使わず再生成します。人間がレビューする一覧
   },
   "cameras": [
     { "id": "cam_front", "position_m": [0, 0.8, 3], "look_at": [0, 0.8, 0],
-      "fov_deg": 40 },
+      "fov_deg": 40, "fov_axis": "horizontal" },
     { "id": "cam_diagonal", "position_m": [2.1, 0.8, 2.1],
-      "look_at": [0, 0.8, 0], "fov_deg": 40 },
+      "look_at": [0, 0.8, 0], "fov_deg": 40, "fov_axis": "horizontal" },
     { "id": "cam_left", "position_m": [-3, 0.8, 0], "look_at": [0, 0.8, 0],
-      "fov_deg": 40 }
+      "fov_deg": 40, "fov_axis": "horizontal" }
   ],
   "silhouette": [
     { "view": "front", "camera": "cam_front", "reference": "front.png",
-      "tol_m": 0.01 },
+      "reference_kind": "sheet" },
     { "view": "diagonal", "camera": "cam_diagonal",
-      "reference": "diagonal.png", "tol_m": 0.01 },
+      "reference": "diagonal.png", "reference_kind": "sheet" },
     { "view": "left", "camera": "cam_left", "reference": "left.png",
-      "tol_m": 0.01 }
+      "reference_kind": "sheet" }
   ],
   "breakage": {
     "face": { "penetration_max_m": 0.005, "stretch_max": 1.5 }
@@ -254,6 +254,34 @@ JSON は検査に使わず再生成します。人間がレビューする一覧
 書き出しで失われた項目を機械可読に含めます。失われた宣言項目は項目単位で
 `unverified` とし、総合は不合格優先で集約します（決定 6）。項目の詳細は
 段1で固定します。
+
+### 透視カメラとシルエット照合（段1c-a）
+
+- 各カメラの解像度は正の整数 `width_px` と `height_px`。画角
+  `fov_deg`（0 度より大きく 180 度未満）の軸 `fov_axis` は
+  `horizontal`（水平）または `vertical`（垂直）です。正方画素を前提とします。
+- 各視点の `reference` は素材 id、`reference_kind` は設定画 `sheet` または
+  参照描画 `render` です。決定9の照合には同じカメラ・光源条件の参照描画を使います。
+  `tol_m` は視点ごとの正の許容差（m）です。上の例は設定画で、解像度と
+  シルエット許容差は未宣言です。具体値は段1c-c 以降に実測で決めます。
+- Sigil では未宣言の解像度各辺と許容差は `None`、未宣言の軸は空文字列です。
+  宣言した値の不正は仕様チェッカが指摘します。
+
+注視点を通り視線に垂直な平面までの距離を
+`d = ‖position_m − look_at‖₂` とします。視野の半分が作る直角三角形から、
+画角軸方向の全長は `2 d tan(π fov_deg / 360)` m です。これを水平なら
+`width_px`、垂直なら `height_px` で割った値が両方向共通の m/px です。
+
+[照合関数](../kugutsu/silhouette.py) の `compare(spec, references, actual)` は
+上記の仕様一覧、素材 id ごとの参照マスク、視点名ごとの検査マスクを受け取ります。
+各マスクは宣言解像度の行列（背景 0、前景 1）です。画像外を背景とし、上下左右の
+いずれかが背景の前景画素の中心を輪郭とします。穴の縁も含めます。
+輪郭集合 A, B について `h(A,B) = max_{a∈A} min_{b∈B} ‖a−b‖₂` とし、
+`max(h(A,B), h(B,A))` px に上の尺度を掛けた値が `tol_m` 以下なら視点合格です。
+
+`front`、`diagonal`、`left` の全視点合格で合格です。視点・参照描画・
+解像度・画角軸・許容差の欠落、空の輪郭、解像度の不一致は未検証です。
+決定4に従い、他に未検証があっても超過が1件あれば不合格です。
 
 ## 5. 段1の完了用サンプルへの追補（#11）
 

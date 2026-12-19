@@ -71,13 +71,17 @@ pub struct Camera {
   position_m: Point,
   look_at: Point,
   fov_deg: Float,
+  width_px: Option<Int>,
+  height_px: Option<Int>,
+  fov_axis: String,
 }
 
 pub struct Silhouette {
   view: String,
   camera: String,
   reference: String,
-  tol_m: Float,
+  reference_kind: String,
+  tol_m: Option<Float>,
 }
 
 pub struct Asset {
@@ -229,22 +233,22 @@ pub fn joint_range(joint: &String, min_deg: Int, max_deg: Int, axis: &String) ->
   return JointRange { joint: joint.clone(), min_deg: min_deg, max_deg: max_deg, axis: axis.clone() };
 }
 
-pub fn camera(id: &String, position_m: Point, look_at: Point, fov_deg: Float) -> Camera
+pub fn camera(id: &String, position_m: Point, look_at: Point, fov_deg: Float, width_px: Option<Int>, height_px: Option<Int>, fov_axis: &String) -> Camera
   intent "カメラを作る"
   requires none
   ensures none
   effects none
 {
-  return Camera { id: id.clone(), position_m: position_m, look_at: look_at, fov_deg: fov_deg };
+  return Camera { id: id.clone(), position_m: position_m, look_at: look_at, fov_deg: fov_deg, width_px: width_px, height_px: height_px, fov_axis: fov_axis.clone() };
 }
 
-pub fn silhouette(view: &String, camera: &String, reference: &String, tol_m: Float) -> Silhouette
+pub fn silhouette(view: &String, camera: &String, reference: &String, reference_kind: &String, tol_m: Option<Float>) -> Silhouette
   intent "シルエットの宣言を作る"
   requires none
   ensures none
   effects none
 {
-  return Silhouette { view: view.clone(), camera: camera.clone(), reference: reference.clone(), tol_m: tol_m };
+  return Silhouette { view: view.clone(), camera: camera.clone(), reference: reference.clone(), reference_kind: reference_kind.clone(), tol_m: tol_m };
 }
 
 pub fn asset(id: &String, license: &String, source: &String) -> Asset
@@ -693,6 +697,23 @@ fn check_silhouettes(s: &Spec, out: &mut List<Finding>)
         if c.fov_deg <= 0.0 || c.fov_deg >= 180.0 {
           add(&mut out, &"range.fov", &c.id, &"画角が 0 度以下または 180 度以上");
         }
+        let bad_width = match c.width_px {
+          Some(w) => w <= 0,
+          None => false,
+        };
+        let bad_height = match c.height_px {
+          Some(h) => h <= 0,
+          None => false,
+        };
+        if bad_width || bad_height {
+          add(&mut out, &"range.resolution", &c.id, &"宣言した解像度が 0 以下");
+        }
+        if c.fov_axis != "" && c.fov_axis != "horizontal" && c.fov_axis != "vertical" {
+          add(&mut out, &"range.fov_axis", &c.id, &"画角軸が水平・垂直のどちらでもない");
+        }
+        if c.position_m.x == c.look_at.x && c.position_m.y == c.look_at.y && c.position_m.z == c.look_at.z {
+          add(&mut out, &"range.look_at", &c.id, &"カメラの位置と注視点が一致している");
+        }
         cams.push(c.id.clone());
       }
       None => {
@@ -728,7 +749,14 @@ fn check_silhouettes(s: &Spec, out: &mut List<Finding>)
         if !has(&assets, &v.reference) {
           add(&mut out, &"ref.silhouette.reference", &v.view, &"参照画像が素材として宣言されていない");
         }
-        if v.tol_m <= 0.0 {
+        if v.reference_kind != "sheet" && v.reference_kind != "render" {
+          add(&mut out, &"kind.silhouette", &v.view, &"参照が設定画か参照描画かを指定する");
+        }
+        let bad_tol = match v.tol_m {
+          Some(t) => t <= 0.0,
+          None => false,
+        };
+        if bad_tol {
           add(&mut out, &"tol.silhouette", &v.view, &"輪郭の許容差が 0 以下");
         }
       }

@@ -18,3 +18,6 @@ echo "全て通った"
 echo "== 3. 段1b の実行試験（0 = 全部通る）"
 "$SIGIL" --root . tests/effects_verdict_1b.sigil
 echo "段1b も全て通った"
+
+echo "== 4. 段1c-a の合成マスク試験"
+python3 -B -m unittest discover -s tests -p 'test_silhouette.py'
